@@ -1,0 +1,30 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.secret
+secrets/
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# runtime (lives in docker volumes; exported copies go to evidence/)
+/state/
+/runtime/
+mlruns/
+mlartifacts/
+
+# dvc-managed data (tracked through .dvc files)
+/data/all_stocks_5yr.csv
+/data/nvda.csv
+/data/nvda_synthetic_shift.csv
+
+# misc
+.DS_Store
+*.log
