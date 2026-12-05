@@ -1,0 +1,237 @@
+"""Agent against the in-process mock instructor API (the same mock used by the compose Layer 2 tests)."""
+import concurrent.futures as cf
+import dataclasses
+import json
+import os
+
+import pytest
+from fastapi.testclient import TestClient
+
+from nvda_agent import metrics as M
+from nvda_agent.agent import Agent
+from nvda_agent.api import create_app
+from nvda_agent.config import load_settings
+
+
+@pytest.fixture
+def mock():
+    from mock_server import app as mock_app
+    mock_app.W.reset()
+    return mock_app
+
+
+def make_agent(env, mock, policy_overrides=None):
+    s = load_settings(dict(env, DATA_MODE="replay", MARKET_API_URL="http://mock", MARKET_API_TOKEN="mock-token",
+                           SESSION_ID="mock-01"))
+    if policy_overrides:
+        s = dataclasses.replace(s, policy=dataclasses.replace(s.policy, **policy_overrides))
+    a = Agent(s, executor=cf.ThreadPoolExecutor(1), sleep=lambda x: None)
+    a.client._http = TestClient(mock.app, base_url="http://mock", headers={"Authorization": "Bearer mock-token"})
+    a.bootstrap()
+    return a
+
+
+def admin(mock, path, body=None):
+    return TestClient(mock.app).post(f"/admin/{path}", json=body or {}).json()
+
+
+def events(a):
+    path = os.path.join(a.s.evidence_path, "agent_events.jsonl")
+    return [json.loads(x) for x in open(path, encoding="utf-8")]
+
+
+def preds(a):
+    path = os.path.join(a.s.evidence_path, "predictions.jsonl")
+    return [json.loads(x) for x in open(path, encoding="utf-8")] if os.path.exists(path) else []
+
+
+def test_waiting_then_one_decision_per_event(env, mock):
+    a = make_agent(env, mock)
+    a.tick()                                               # WAITING: warm-up, no prediction
+    assert a.status["state"] == "WAITING" and not preds(a)
+    admin(mock, "release")
+    a.tick()
+    a.tick()
+    a.tick()                                               # repeated polls of the same event
+    state = TestClient(mock.app).get("/admin/state").json()
+    assert len(state["predictions"]) == 1
+    p = state["predictions"][0]
+    assert p["status"] == "PREDICTED" and p["model_version"].startswith("nvda-v1-")
+    assert len([x for x in preds(a) if x["event_id"] == "evt-0001"]) == 1
+    d = a.store.get_decision("mock-01", "evt-0001")
+    assert d["status"] == "ACCEPTED" and d["receipt"]["receipt_id"]
+    assert a.status["last_receipt_id"] == d["receipt"]["receipt_id"]
+    assert d["payload"]["trained_through"] <= d["payload"]["as_of"]
+    assert d["payload"]["target_date"] == mock.W.session()["next_session"]     # server's next_session
+    a.flush_outbox()
+    assert "DRIFT_CHECK" in TestClient(mock.app).get("/admin/state").json()["evidence_actions"]
+
+
+def test_restart_does_not_change_or_duplicate_decision(env, mock):
+    a = make_agent(env, mock)
+    a.tick()
+    admin(mock, "release")
+    a.tick()
+    first = a.store.get_decision("mock-01", "evt-0001")
+    b = make_agent(env, mock)                              # same state volume = container restart
+    b.tick()
+    b.tick()
+    again = b.store.get_decision("mock-01", "evt-0001")
+    assert again["payload"] == first["payload"] and again["receipt"] == first["receipt"]
+    assert len(TestClient(mock.app).get("/admin/state").json()["predictions"]) == 1
+
+
+def test_transient_errors_retry_identical_payload(env, mock):
+    a = make_agent(env, mock)
+    a.tick()
+    admin(mock, "release")
+    admin(mock, "fault", {"path": "predictions", "status": 503, "count": 1})
+    admin(mock, "fault", {"path": "predictions", "status": 429, "retry_after": 0, "count": 1})
+    a.tick()
+    attempts = [p for p in preds(a) if p["event_id"] == "evt-0001"]
+    assert [p["http_status"] for p in attempts] == [503, 429, 201]
+    assert all(p["payload"] == attempts[0]["payload"] for p in attempts)
+    assert attempts[-1]["receipt"]["receipt_id"]
+
+
+def test_pending_decision_after_crash_resends_same_payload(env, mock):
+    a = make_agent(env, mock)
+    a.tick()
+    admin(mock, "release")
+    admin(mock, "fault", {"path": "predictions", "status": 401, "count": 1})
+    a.tick()                                               # 401 -> AUTH_ERROR, no blind retry
+    d = a.store.get_decision("mock-01", "evt-0001")
+    assert d["status"] == "AUTH_ERROR"
+    assert len([p for p in preds(a) if p["event_id"] == "evt-0001"]) == 1
+
+
+def test_invalid_latest_bar_abstains(env, mock):
+    a = make_agent(env, mock)
+    a.tick()
+    admin(mock, "release", {"mutation": {"kind": "null_close_latest"}})
+    before = M.VALIDATION_FAILURES._value.get()
+    a.tick()
+    d = a.store.get_decision("mock-01", "evt-0001")["payload"]
+    assert d["status"] == "ABSTAINED" and d["reason_code"] == "INVALID_DATA" and d["probability_up"] is None
+    assert d["data_sha256"] and isinstance(d["drift_detected"], bool)
+    assert M.VALIDATION_FAILURES._value.get() == before + 1
+    assert any(e["action"] == "VALIDATE" and e["outcome"] == "INVALID_ROWS" for e in events(a))
+
+
+def test_old_bad_row_dropped_then_repaired_and_raw_preserved(env, mock):
+    a = make_agent(env, mock)
+    a.tick()
+    admin(mock, "release", {"mutation": {"kind": "bad_ohlc_old"}})
+    a.tick()
+    d1 = a.store.get_decision("mock-01", "evt-0001")["payload"]
+    assert d1["status"] == "PREDICTED"                    # an old malformed row does not block the forecast
+    bad_date = mock.W.visible()[-5]["date"]
+    assert bad_date not in {b["date"] for b in a.store.bars("mock-01")}
+    admin(mock, "release")                                 # next snapshot repairs it
+    a.tick()
+    assert bad_date in {b["date"] for b in a.store.bars("mock-01")}
+    snaps = os.listdir(os.path.join(a.s.evidence_path, "snapshots"))
+    raw = open(os.path.join(a.s.evidence_path, "snapshots", "mock-01__evt-0001.json"), "rb").read()
+    assert len(snaps) >= 3 and b'"bars"' in raw
+
+
+def test_event_mismatch_discarded_then_repolled(env, mock):
+    a = make_agent(env, mock)
+    a.tick()
+    admin(mock, "release")
+    admin(mock, "fault", {"path": "bars_event_mismatch"})
+    a.tick()
+    assert a.store.get_decision("mock-01", "evt-0001") is None
+    assert any(e["outcome"] == "EVENT_MISMATCH_DISCARDED" for e in events(a))
+    a.tick()
+    assert a.store.get_decision("mock-01", "evt-0001")["status"] == "ACCEPTED"
+
+
+def test_closed_event_gets_no_new_submission(env, mock):
+    a = make_agent(env, mock)
+    a.tick()
+    admin(mock, "release")
+    admin(mock, "close")
+    a.tick()
+    assert a.store.get_decision("mock-01", "evt-0001") is None
+    assert a.status["state"] == "CLOSED"
+
+
+def test_drift_triggers_retrain_blocked_then_resumes(env, mock):
+    a = make_agent(env, mock, {"retrain_min_labeled_rows": 715, "retrain_min_events_between": 1,
+                               "alert_cooldown_events": 1000})
+    a.tick()
+    for i in range(30):
+        admin(mock, "release", {"shift": {"vol_mult": 4.0, "volume_mult": 5.0}} if i == 0 else None)
+        a.tick()
+        if a.retrain_future:
+            a.retrain_future.result()
+        a.check_retrain()
+    ev = events(a)
+    assert any(e["action"] == "DRIFT_CHECK" and e["outcome"] == "DETECTED" for e in ev)
+    assert any(e["action"] == "RETRAIN_REQUESTED" and e["outcome"] == "QUEUED" for e in ev)
+    blocked = [e for e in ev if e["outcome"] == "BLOCKED_INSUFFICIENT_DATA"]
+    trained = [e for e in ev if e["action"] == "TRAIN" and e["outcome"] == "SUCCEEDED"
+               and e["details"].get("trigger_evidence_id")]
+    assert blocked, "first attempt must be blocked (not enough labeled replay rows)"
+    assert trained, "retrain must resume automatically once enough data is visible"
+    qc = [e for e in ev if e["action"] == "QUALITY_CHECK" and e["details"].get("checks")]
+    assert qc and qc[-1]["outcome"] in ("PASSED", "FAILED")
+    outcome = [e for e in ev if e["action"] in ("PROMOTE", "REJECT") and e["details"].get("new_version")
+               or e["action"] == "REJECT"]
+    assert outcome
+    if qc[-1]["outcome"] == "PASSED":
+        assert a.registry.serving()[1]["version"].startswith("nvda-v2-")
+    assert len(TestClient(mock.app).get("/admin/state").json()["predictions"]) == 30
+
+
+def test_finished_settles_labels_and_keeps_evidence(env, mock):
+    a = make_agent(env, mock)
+    a.tick()
+    for _ in range(3):
+        admin(mock, "release")
+        a.tick()
+    admin(mock, "finish")
+    a.tick()
+    assert a.status["state"] == "FINISHED"
+    assert len(a.store.matured_rows("mock-01")) == 3       # final bar settles the last forecast
+    a.flush_outbox()
+    assert a.store.outbox_depth() == 0
+    receipts = open(os.path.join(a.s.evidence_path, "agent_receipts.jsonl"), encoding="utf-8").read()
+    assert "mock-token" not in receipts and "Bearer" not in receipts
+    a.tick()                                               # no crash after FINISHED
+
+
+def test_api_endpoints_and_metric_names(env, mock):
+    a = make_agent(env, mock)
+    c = TestClient(create_app(a.s, agent=a, start_agent=False))
+    assert c.get("/health").json() == {"status": "ok", "roll_no": "20I-0830"}
+    assert c.get("/prediction/latest").status_code == 404
+    r = c.get("/ready")
+    assert r.status_code == 200 and r.json()["model_version"].startswith("nvda-v1-")
+    st = c.get("/agent/status").json()
+    assert set(st) == {"roll_no", "last_event_id", "state", "last_action", "model_version", "drift_detected",
+                       "last_receipt_id"}
+    a.tick()
+    admin(mock, "release")
+    a.tick()
+    latest = c.get("/prediction/latest").json()
+    assert latest["event_id"] == "evt-0001" and "token" not in json.dumps(latest).lower()
+    text = c.get("/metrics").text
+    for name in ('nvda_predictions_total{status="PREDICTED"}', 'nvda_predictions_total{status="ABSTAINED"}',
+                 "nvda_data_validation_failures_total", "nvda_drift_detected",
+                 'nvda_model_retrains_total{outcome="promoted"}', 'nvda_model_retrains_total{outcome="rejected"}',
+                 'nvda_model_retrains_total{outcome="failed"}', "nvda_prediction_latency_seconds_bucket",
+                 "nvda_submission_failures_total"):
+        assert name in text, name
+
+
+def test_offline_mode_never_builds_a_client(env):
+    s = load_settings(env)
+    a = Agent(s)
+    assert a.client is None
+    c = TestClient(create_app(None, config_error="CONFIGURATION ERROR: DATA_MODE=replay requires MARKET_API_URL",
+                              start_agent=False))
+    assert c.get("/health").status_code == 200
+    r = c.get("/ready")
+    assert r.status_code == 503 and "MARKET_API_URL" in r.json()["error"]

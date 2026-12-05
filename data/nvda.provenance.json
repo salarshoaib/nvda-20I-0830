@@ -1,0 +1,29 @@
+{
+  "source_file": "all_stocks_5yr.csv",
+  "source_sha256": "6aea253cd19de60b568143991aaf1fa482456565c389205658d236e595e716cf",
+  "source_rows": 619040,
+  "source_tickers": 505,
+  "source_null_counts": {
+    "date": 0,
+    "open": 11,
+    "high": 8,
+    "low": 8,
+    "close": 0,
+    "volume": 0,
+    "Name": 0
+  },
+  "filter": "Name == 'NVDA'; columns date,open,high,low,close,volume; rows validated with nvda_agent.data",
+  "nvda_rows_in_source": 1259,
+  "validation": {
+    "rows": 1259,
+    "valid_rows": 1259,
+    "invalid_rows": 0,
+    "problem_counts": {},
+    "unordered": false
+  },
+  "output_file": "nvda.csv",
+  "output_rows": 1259,
+  "output_sha256": "7d6111d0d9ec78b6b310038e1a65dd78ac76769dde5d3c96e46cdef531e17d48",
+  "date_min": "2013-02-08",
+  "date_max": "2018-02-07"
+}

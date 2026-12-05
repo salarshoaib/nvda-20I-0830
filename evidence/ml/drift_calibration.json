@@ -1,0 +1,44 @@
+{
+  "windows_evaluated": 979,
+  "policy": {
+    "drift_recent_window": 30,
+    "drift_reference_window": 250,
+    "drift_min_samples": 20,
+    "drift_min_reference": 100,
+    "drift_ks_return_p": 0.001,
+    "drift_vol_ratio_hi": 2.0,
+    "drift_vol_ratio_lo": 0.4,
+    "drift_mean_z": 4.0,
+    "drift_volume_z": 2.5,
+    "perf_min_matured": 20,
+    "perf_window": 30,
+    "perf_brier_excess": 0.05,
+    "alert_cooldown_events": 10,
+    "retrain_min_events_between": 5,
+    "retrain_min_labeled_rows": 120,
+    "retrain_holdout_rows": 30,
+    "retrain_min_holdout_rows": 20,
+    "gate_min_brier_improvement": 0.0005,
+    "gate_max_baseline_excess": 0.005,
+    "gate_min_prob_std": 1e-06,
+    "prob_clip_lo": 0.05,
+    "prob_clip_hi": 0.95,
+    "baseline_window": 60,
+    "min_feature_bars": 61,
+    "drift_unsafe_vol_ratio": 6.0
+  },
+  "false_alarm_rate_per_day_on_real_history": {
+    "any": 0.011235955056179775,
+    "return_distribution": 0.0,
+    "volatility": 0.009193054136874362,
+    "return_mean": 0.0010214504596527069,
+    "volume": 0.005107252298263534
+  },
+  "detection_rate_on_injected_shifts": {
+    "volatility_x2.5": 0.8333333333333334,
+    "mean_+0.6pct": 0.09333333333333334,
+    "volume_x3": 0.74,
+    "price_scale_x0.25_all": 0.013333333333333334
+  },
+  "note": "daily windows overlap, so false alarms cluster in real regime changes (e.g. 2016-2017)"
+}

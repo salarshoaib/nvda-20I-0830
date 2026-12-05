@@ -1,0 +1,50 @@
+{
+ "note": "real rows from all_stocks_5yr.csv with null prices (other tickers); used only as validator fixtures",
+ "rows": [
+  {
+   "source_ticker": "BHF",
+   "date": "2017-07-26",
+   "open": null,
+   "high": null,
+   "low": null,
+   "close": 69.0842,
+   "volume": 3
+  },
+  {
+   "source_ticker": "DHR",
+   "date": "2015-07-17",
+   "open": null,
+   "high": 88.76,
+   "low": 88.24,
+   "close": 88.72,
+   "volume": 2056819
+  },
+  {
+   "source_ticker": "DHR",
+   "date": "2016-01-12",
+   "open": null,
+   "high": null,
+   "low": null,
+   "close": 88.55,
+   "volume": 0
+  },
+  {
+   "source_ticker": "ES",
+   "date": "2015-07-17",
+   "open": null,
+   "high": 48.49,
+   "low": 47.85,
+   "close": 47.92,
+   "volume": 1246786
+  },
+  {
+   "source_ticker": "FTV",
+   "date": "2016-07-01",
+   "open": null,
+   "high": null,
+   "low": null,
+   "close": 49.54,
+   "volume": 0
+  }
+ ]
+}
