@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+httpx
+numpy
+pandas
+scikit-learn
+scipy
+joblib
+prometheus-client
+mlflow-skinny==2.19.0
+pytest
+ruff

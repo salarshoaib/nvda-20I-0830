@@ -195,7 +195,8 @@ def test_finished_settles_labels_and_keeps_evidence(env, mock):
     a.tick()
     assert a.status["state"] == "FINISHED"
     assert len(a.store.matured_rows("mock-01")) == 3       # final bar settles the last forecast
-    a.flush_outbox()
+    while a.store.outbox_depth():
+        assert a.flush_outbox() > 0
     assert a.store.outbox_depth() == 0
     receipts = open(os.path.join(a.s.evidence_path, "agent_receipts.jsonl"), encoding="utf-8").read()
     assert "mock-token" not in receipts and "Bearer" not in receipts
@@ -235,3 +236,87 @@ def test_offline_mode_never_builds_a_client(env):
     assert c.get("/health").status_code == 200
     r = c.get("/ready")
     assert r.status_code == 503 and "MARKET_API_URL" in r.json()["error"]
+
+
+# ---------------- drift -> retrain -> quality gate -> promote / reject (end to end through the agent) -------------
+def _run_drift_events(a, mock, n=28):
+    for i in range(n):
+        admin(mock, "release", {"shift": {"vol_mult": 4.0, "volume_mult": 5.0}} if i == 0 else None)
+        a.tick()
+        if a.retrain_future:
+            a.retrain_future.result()
+        a.check_retrain()
+
+
+RETRAIN_POLICY = {"retrain_min_labeled_rows": 600, "retrain_min_events_between": 1, "alert_cooldown_events": 1000}
+
+
+def _seed_incumbent(env, poisoned: bool):
+    """Put a serving model in the registry before the agent starts (as if promoted earlier)."""
+    from nvda_agent.data import load_csv
+    from nvda_agent.registry import Registry
+    from nvda_agent.training import assemble_table, fit_candidate, labeled
+    lab = labeled(assemble_table(load_csv(env["DATASET_PATH"]).valid))
+    if poisoned:
+        lab = lab.assign(label=1 - lab["label"])
+        m = fit_candidate(lab, "lr", {"C": 10.0}, 1.0)
+    else:
+        m = fit_candidate(lab, "lr", {"C": 0.01}, 0.25)
+    reg = Registry(env["STATE_PATH"])
+    return reg.promote(reg.save_candidate(m), "seeded incumbent for test")
+
+
+def test_drift_retrain_gate_promotes_and_new_model_serves(env, mock):
+    old = _seed_incumbent(env, poisoned=True)               # weak incumbent -> a fresh candidate must beat it
+    a = make_agent(env, mock, RETRAIN_POLICY)
+    assert a.registry.serving()[1]["version"] == old["version"]
+    a.tick()
+    before = M.RETRAINS.labels(outcome="promoted")._value.get()
+    _run_drift_events(a, mock)
+    ev = events(a)
+    detected = [e for e in ev if e["action"] == "DRIFT_CHECK" and e["outcome"] == "DETECTED"]
+    queued = [e for e in ev if e["action"] == "RETRAIN_REQUESTED" and e["outcome"] == "QUEUED"]
+    qc = [e for e in ev if e["action"] == "QUALITY_CHECK" and e["details"].get("checks")]
+    promote = [e for e in ev if e["action"] == "PROMOTE" and e["outcome"] == "SERVING"]
+    assert detected and queued and qc and promote
+    assert queued[0]["event_id"] == detected[0]["event_id"]            # alert -> automatic retrain request
+    assert qc[0]["outcome"] == "PASSED" and qc[0]["details"]["candidate_brier"] < qc[0]["details"]["incumbent_brier"]
+    p = promote[0]["details"]
+    assert p["old_version"] == old["version"] and p["new_version"] != old["version"] and p["serving_confirmed"]
+    new = a.registry.serving()[1]
+    assert new["version"] == p["new_version"] and new["sha256"] == p["new_sha256"]
+    assert M.RETRAINS.labels(outcome="promoted")._value.get() == before + 1
+    last = a.store.latest_decision()["payload"]                       # later predictions use the promoted model
+    assert last["model_version"] == new["version"] and last["model_sha256"] == new["sha256"]
+    assert last["trained_through"] <= last["as_of"]
+    while a.store.outbox_depth():
+        assert a.flush_outbox() > 0
+    central = TestClient(mock.app).get("/admin/state").json()["evidence_actions"]
+    for action in ("DRIFT_CHECK", "RETRAIN_REQUESTED", "TRAIN", "QUALITY_CHECK", "PROMOTE"):
+        assert action in central, action
+
+
+def test_drift_retrain_gate_rejects_poisoned_candidate_incumbent_keeps_serving(env, mock, monkeypatch):
+    import nvda_agent.trainer as T
+    real_fit = T.fit_candidate
+
+    def poisoned_fit(train, kind, params, lam):                          # simulate poisoned training data
+        return real_fit(train.assign(label=1 - train["label"]), "lr", {"C": 10.0}, 1.0)
+
+    monkeypatch.setattr(T, "fit_candidate", poisoned_fit)
+    old = _seed_incumbent(env, poisoned=False)
+    a = make_agent(env, mock, RETRAIN_POLICY)
+    a.tick()
+    before = M.RETRAINS.labels(outcome="rejected")._value.get()
+    _run_drift_events(a, mock)
+    ev = events(a)
+    qc = [e for e in ev if e["action"] == "QUALITY_CHECK" and e["details"].get("checks")]
+    reject = [e for e in ev if e["action"] == "REJECT"]
+    assert qc and qc[0]["outcome"] == "FAILED" and not qc[0]["details"]["checks"]["beats_incumbent"]
+    assert reject and reject[0]["details"]["incumbent_version"] == old["version"]
+    assert not [e for e in ev if e["action"] == "PROMOTE" and e["outcome"] == "SERVING"]
+    assert a.registry.serving()[1]["version"] == old["version"]       # incumbent keeps serving
+    assert a.store.latest_decision()["payload"]["model_version"] == old["version"]
+    assert M.RETRAINS.labels(outcome="rejected")._value.get() == before + 1
+    rejected_files = [f for f in os.listdir(a.registry.dir) if f.startswith("rejected-")]
+    assert rejected_files                                              # kept for provenance, never served
