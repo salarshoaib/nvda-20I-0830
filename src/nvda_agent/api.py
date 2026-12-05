@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import threading
 import time
+from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from . import metrics as M
@@ -40,6 +41,13 @@ def create_app(settings: Settings | None, agent: Agent | None = None, config_err
 
     def roll() -> str | None:
         return settings.roll_no if settings else None
+
+    landing = (Path(__file__).with_name("landing.html")).read_text(encoding="utf-8")
+
+    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    def index():
+        """Static landing page: links to the API, Grafana, Prometheus, Alertmanager, MLflow and the repo."""
+        return HTMLResponse(landing)
 
     @app.get("/health")
     def health():

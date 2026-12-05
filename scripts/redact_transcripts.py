@@ -1,7 +1,8 @@
-"""Copy Claude Code session transcripts into evidence/transcripts/, redacted.
+"""Export Claude Code session transcripts into evidence/transcripts/ as prompts and responses, redacted.
 
-Removes hidden reasoning blocks (README: no chain-of-thought) and their signatures, and masks e-mail addresses,
-GitHub/API tokens, bearer headers and Slack webhook URLs in every string. Usage:
+Keeps the user's prompts, the assistant's visible replies and the name/description of each tool call (one JSON
+line each); drops client metadata, tool outputs, hidden reasoning blocks (README: no chain-of-thought) and their
+signatures. Masks e-mail addresses, GitHub/API tokens, bearer headers and Slack webhook URLs. Usage:
     python scripts/redact_transcripts.py <session.jsonl> [...]
 """
 from __future__ import annotations
@@ -43,14 +44,15 @@ def main(paths: list[str]) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for p in paths:
         src = Path(p)
-        dest = OUT / src.name
+        dest = OUT / f"{src.stem}.prompts.jsonl"
         n = 0
         with open(src, encoding="utf-8") as f, open(dest, "w", encoding="utf-8", newline="\n") as g:
             for line in f:
                 if not line.strip():
                     continue
-                g.write(json.dumps(scrub(json.loads(line)), ensure_ascii=False) + "\n")
-                n += 1
+                for rec in condense(json.loads(line)):
+                    g.write(json.dumps(scrub(rec), ensure_ascii=False) + "\n")
+                    n += 1
         leaks = 0
         with open(dest, encoding="utf-8") as g:
             for line in g:
@@ -59,6 +61,27 @@ def main(paths: list[str]) -> None:
                     leaks += 1
         assert leaks == 0, f"{dest.name}: {leaks} lines still contain reasoning blocks or secrets"
         print(f"{dest.name}: {n} lines, {dest.stat().st_size} bytes, verified clean")
+
+
+def condense(o: dict):
+    """Yield {timestamp, role, kind, text|tool} records for prompts, replies and tool calls only."""
+    if not isinstance(o, dict) or o.get("type") not in ("user", "assistant") or o.get("isSidechain"):
+        return
+    msg, ts = o.get("message") or {}, o.get("timestamp")
+    content = msg.get("content")
+    if isinstance(content, str):
+        content = [{"type": "text", "text": content}]
+    for block in content or []:
+        if not isinstance(block, dict):
+            continue
+        t = block.get("type")
+        if t == "text" and block.get("text", "").strip():
+            yield {"timestamp": ts, "role": msg.get("role"), "kind": "prompt" if msg.get("role") == "user" else
+                   "reply", "text": block["text"]}
+        elif t == "tool_use":
+            inp = block.get("input") or {}
+            yield {"timestamp": ts, "role": "assistant", "kind": "tool_call", "tool": block.get("name"),
+                   "description": inp.get("description") if isinstance(inp, dict) else None}
 
 
 def _strings(x):

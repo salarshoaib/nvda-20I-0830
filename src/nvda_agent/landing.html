@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NVDA direction service · 20I-0830</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f6f4; --ink: #1b1b1b; --mute: #666; --line: #d8d8d4; --acc: #0b6e4f; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #151515; --ink: #ececec; --mute: #a0a0a0; --line: #333; --acc: #5cc7a0; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: auto; padding: 40px 20px 60px; }
+  h1 { font-size: 28px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: var(--mute); margin: 0 0 28px; }
+  section { border-top: 1px solid var(--line); padding: 16px 0; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--mute); margin: 0 0 10px; font-weight: 600; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 20px; }
+  a { color: var(--acc); text-decoration: none; } a:hover { text-decoration: underline; }
+  small { color: var(--mute); display: block; font-size: 13px; }
+  #status { font-family: ui-monospace, monospace; font-size: 14px; white-space: pre-wrap; color: var(--mute); }
+  dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); padding: 22px; max-width: 420px; width: 92vw; }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  input { width: 100%; padding: 9px 10px; font: inherit; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+  button.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
+</style>
+</head>
+<body>
+<dialog id="host-dialog">
+  <form method="dialog" id="host-form">
+    <label for="host">Deployment host</label>
+    <input id="host" name="host" autocomplete="off" spellcheck="false" required>
+    <small>Host name or IP of this deployment. The links below use it with the standard ports.</small>
+    <div class="row"><button type="submit" class="primary">Show links</button></div>
+  </form>
+</dialog>
+<main>
+  <h1>NVDA next-day direction service</h1>
+  <p class="sub">Roll 20I-0830 · host <b id="host-label"></b> · <a href="#" id="change-host">change</a></p>
+  <section><h2>Live status</h2><div id="status">loading…</div></section>
+  <section><h2>Service API (port 8000)</h2><ul id="api"></ul></section>
+  <section><h2>Monitoring and tracking</h2><ul id="ops"></ul></section>
+  <section><h2>Source and evidence</h2><ul id="src"></ul></section>
+</main>
+<script>
+(() => {
+  const REPO = "https://github.com/salarshoaib/nvda-20I-0830";
+  const dlg = document.getElementById("host-dialog"), input = document.getElementById("host");
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const clean = h => h.trim().replace(/^https?:\/\//, "").replace(/[/:].*$/, "");
+  const li = (href, text, note) => `<li><a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>${note ? `<small>${esc(note)}</small>` : ""}</li>`;
+  function render(host) {
+    const p = location.protocol === "https:" ? "https:" : "http:", base = port => `${p}//${host}:${port}`;
+    document.getElementById("host-label").textContent = host;
+    document.getElementById("api").innerHTML = [
+      ["/health", "liveness"], ["/ready", "model loaded, config valid, agent alive"], ["/prediction/latest", "last submitted envelope"],
+      ["/agent/status", "agent state"], ["/metrics", "Prometheus metrics"], ["/docs", "OpenAPI docs"]
+    ].map(([path, note]) => li(base(8000) + path, path, note)).join("");
+    document.getElementById("ops").innerHTML = [
+      li(base(3000) + "/d/nvda-ops", "Grafana dashboard", "port 3000"),
+      li(base(9090) + "/targets", "Prometheus targets", "port 9090"),
+      li(base(9090) + "/alerts", "Prometheus alerts", "port 9090"),
+      li(base(9093), "Alertmanager", "port 9093"),
+      li(base(5000), "MLflow runs", "port 5000"),
+    ].join("");
+    document.getElementById("src").innerHTML = [
+      li(REPO, "GitHub repository"), li(REPO + "/releases/tag/final", "Release: final"),
+      li("https://github.com/salarshoaib/nvda-20I-0830/pkgs/container/nvda-20i-0830", "Container image (GHCR)"),
+      li(REPO + "/tree/main/evidence", "Evidence folder"), li(REPO + "/blob/main/REQUIREMENTS.md", "Requirements ledger"),
+      li(REPO + "/blob/main/DECISIONS.md", "Decisions"), li(REPO + "/actions", "CI runs"),
+    ].join("");
+  }
+  async function status() {
+    const out = document.getElementById("status");
+    try {
+      const [s, r] = await Promise.all([fetch("/agent/status").then(x => x.json()), fetch("/ready").then(x => x.json())]);
+      out.textContent = `state ${s.state} · last event ${s.last_event_id ?? "none"} · model ${s.model_version ?? "none"}\n` +
+        `ready ${r.ready} · drift ${s.drift_detected} · last receipt ${s.last_receipt_id ?? "none"}`;
+    } catch (e) { out.textContent = "status unavailable"; }
+  }
+  document.getElementById("host-form").addEventListener("submit", () => {
+    const h = clean(input.value) || location.hostname; sessionStorage.setItem("nvda-host", h); render(h);
+  });
+  document.getElementById("change-host").addEventListener("click", e => { e.preventDefault(); dlg.showModal(); });
+  input.value = sessionStorage.getItem("nvda-host") || location.hostname;
+  render(input.value);
+  status(); setInterval(status, 15000);
+  if (!sessionStorage.getItem("nvda-host")) dlg.showModal();
+})();
+</script>
+</body>
+</html>

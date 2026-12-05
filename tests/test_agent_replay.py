@@ -207,6 +207,9 @@ def test_api_endpoints_and_metric_names(env, mock):
     a = make_agent(env, mock)
     c = TestClient(create_app(a.s, agent=a, start_agent=False))
     assert c.get("/health").json() == {"status": "ok", "roll_no": "20I-0830"}
+    home = c.get("/")
+    assert home.status_code == 200 and home.headers["content-type"].startswith("text/html")
+    assert "/prediction/latest" in home.text and "token" not in home.text.lower()
     assert c.get("/prediction/latest").status_code == 404
     r = c.get("/ready")
     assert r.status_code == 200 and r.json()["model_version"].startswith("nvda-v1-")
