@@ -1,0 +1,8 @@
+deployment.apps/nvda-agent scaled
+pod/nvda-agent-664dd79df8-mx9lc condition met
+deployment.apps/nvda-agent scaled
+Waiting for deployment "nvda-agent" rollout to finish: 0 of 1 updated replicas are available...
+deployment "nvda-agent" successfully rolled out
+NAME                          READY   STATUS    RESTARTS   AGE
+nvda-agent-664dd79df8-kr8zn   1/1     Running   0          6s
+model before scale-to-0: nvda-v1-b8662a6c ; after resume: nvda-v1-b8662a6c

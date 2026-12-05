@@ -1,0 +1,7 @@
+writer GET /health -> {"status":"ok","roll_no":"20I-0830"} [200]
+writer GET /ready -> {"ready":true,"model_version":"nvda-v1-b8662a6c"} [200]
+writer GET /agent/status -> {"roll_no":"20I-0830","last_event_id":null,"state":"OFFLINE_READY","last_action":"PROMOTE","model_version":"nvda-v1-b8662a6c","drift_detected":false,"last_receipt_id":null} [200]
+writer GET /prediction/latest -> {"error_code":"NOT_FOUND","message":"no prediction attempted yet"} [404]
+reader GET /health -> {"status":"ok","roll_no":"20I-0830"} [200]
+reader GET /ready -> {"ready":true,"model_version":"nvda-v1-b8662a6c","role":"read-only replica"} [200]
+reader GET /agent/status -> {"roll_no":"20I-0830","last_event_id":null,"state":"OFFLINE_READY","last_action":"PROMOTE","model_version":"nvda-v1-b8662a6c","drift_detected":false,"last_receipt_id":null} [200]

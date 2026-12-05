@@ -2,7 +2,7 @@
 
 Every mandatory statement in the instructor README, one row each. Status: TODO, DONE (implemented), VERIFIED (a
 check ran and passed; the evidence path shows it), BLOCKED (needs something only the user/instructor can supply,
-see BLOCKERS.md). Statuses below are taken from the audit of e2e run 47496118462 (66 verified, 0 failed, 3 blocked). `scripts/audit.py` re-checks each row and writes
+see BLOCKERS.md). Statuses below are taken from the audit of e2e run 47496118462 (66 verified, 0 failed, 3 blocked), then R55 (real Slack delivery) and R69 (Minikube run 47498206981) were verified afterwards; R61 stays blocked on the exercise text. `scripts/audit.py` re-checks each row and writes
 `evidence/verification/traceability.md`.
 
 | ID | Requirement (README) | Implementation | Verification | Status | Evidence |
@@ -75,4 +75,4 @@ see BLOCKERS.md). Statuses below are taken from the audit of e2e run 47496118462
 | R66 | Report raw accuracy, balanced accuracy, coverage and Brier score | evidence/ml/, agent metrics | audit | VERIFIED | |
 | R67 | Required layout: README, PLAN, DECISIONS, compose, .env.example, Dockerfile, workflows, DVC, src, tests, challenge, monitoring, evidence, prompts, submission | repo | audit | VERIFIED | |
 | R68 | Use no GPU / paid LLM keys; CPU-friendly | requirements | audit | VERIFIED | |
-| R69 | Kubernetes with probes and scaling (bonus) | k8s/ | evidence/k8s/ | NOT DONE (optional bonus) | |
+| R69 | Kubernetes with probes and scaling (bonus) | k8s/ | evidence/k8s/ | VERIFIED (bonus; Minikube run 47498206981) | |

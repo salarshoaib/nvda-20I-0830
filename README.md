@@ -148,6 +148,7 @@ Three verification layers (results in `evidence/verification/`):
 - A 30-bar drift window needs roughly 15+ post-shift bars to fire, and performance drift needs 20 matured labels,
   so in a 10-day replay a late shift may go undetected. The thresholds were calibrated on history and not
   loosened at the last minute.
-- Kubernetes (bonus) is not implemented; the deployment is Docker Compose on one always-on VM (`deploy/`).
+- Kubernetes (bonus): `k8s/` runs on Minikube (verified in CI, `evidence/k8s/`); only the read-only API scales,
+  the writer stays a single replica. The 10-day replay deployment is Docker Compose on one host (`deploy/`).
 - No guarantee of returns; this is a forecasting exercise, not investment advice.
 - Data availability depends on the instructor API; during outages the agent backs off and cannot submit.

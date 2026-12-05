@@ -1,0 +1,24 @@
+NAME                         READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES         SELECTOR
+deployment.apps/nvda-agent   1/1     1            1           18s   app          nvda-app:k8s   app=nvda-agent
+deployment.apps/nvda-api     1/1     1            1           18s   api          nvda-app:k8s   app=nvda-api
+
+NAME                                    DESIRED   CURRENT   READY   AGE   CONTAINERS   IMAGES         SELECTOR
+replicaset.apps/nvda-agent-664dd79df8   1         1         1       18s   app          nvda-app:k8s   app=nvda-agent,pod-template-hash=664dd79df8
+replicaset.apps/nvda-api-557b47f6       1         1         1       5s    api          nvda-app:k8s   app=nvda-api,pod-template-hash=557b47f6
+replicaset.apps/nvda-api-85979bdb5b     0         0         0       18s   api          nvda-app:k8s   app=nvda-api,pod-template-hash=85979bdb5b
+
+NAME                              READY   STATUS        RESTARTS   AGE   IP           NODE       NOMINATED NODE   READINESS GATES
+pod/nvda-agent-664dd79df8-mx9lc   1/1     Running       0          18s   10.244.0.4   minikube   <none>           <none>
+pod/nvda-api-557b47f6-872zs       1/1     Running       0          5s    10.244.0.5   minikube   <none>           <none>
+pod/nvda-api-85979bdb5b-c4jmx     1/1     Terminating   0          18s   10.244.0.3   minikube   <none>           <none>
+
+NAME                 TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)    AGE   SELECTOR
+service/nvda-agent   ClusterIP   10.107.6.37    <none>        8000/TCP   18s   app=nvda-agent
+service/nvda-api     ClusterIP   10.101.30.32   <none>        8000/TCP   18s   app=nvda-api
+
+NAME                               STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE   VOLUMEMODE
+persistentvolumeclaim/nvda-state   Bound    pvc-755c8268-050e-4d9a-ad8d-eb371991f20f   1Gi        RWO            standard       <unset>                 18s   Filesystem
+
+{"failureThreshold":60,"httpGet":{"path":"/health","port":"http","scheme":"HTTP"},"periodSeconds":5,"successThreshold":1,"timeoutSeconds":1}
+{"failureThreshold":4,"httpGet":{"path":"/health","port":"http","scheme":"HTTP"},"periodSeconds":15,"successThreshold":1,"timeoutSeconds":5}
+{"failureThreshold":3,"httpGet":{"path":"/ready","port":"http","scheme":"HTTP"},"periodSeconds":10,"successThreshold":1,"timeoutSeconds":5}

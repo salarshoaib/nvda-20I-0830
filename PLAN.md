@@ -92,4 +92,9 @@ until the freeze, since the replay date is announced later.
   window; fixed at 12:36. A test threshold (760 rows) was impossible to reach; corrected to 715.
 - 12:50: an adversarial review agent found that the gate needed 20 fresh replay rows (a 10-day replay has ~9),
   that Retry-After could be undercut, and that `make test` failed inside the image. All three are fixed
-  (DECISIONS D11). Not done: Kubernetes bonus (out of time; compose on one VM is the deployment).
+  (DECISIONS D11).
+- 13:00-13:20: landing page at `/`; raw transcripts tripped the CI secret scan on metadata, so they were
+  re-exported as prompts/replies only (an allowlist was refused). Kubernetes bonus: local Minikube could not pull its
+  500 MB base image (~20 KB/s), so it runs on Minikube in GitHub Actions; scaling is on read-only API replicas,
+  never on the single writer. Real Slack delivery verified once the user supplied the webhook. Freeze moved to
+  13:55 PKT by the user.

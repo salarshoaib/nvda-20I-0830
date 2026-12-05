@@ -1,0 +1,6 @@
+deployment.apps/nvda-api scaled
+deployment "nvda-api" successfully rolled out
+NAME                      READY   STATUS        RESTARTS   AGE
+nvda-api-557b47f6-872zs   1/1     Running       0          16s
+nvda-api-557b47f6-dgv45   1/1     Terminating   0          6s
+nvda-api-557b47f6-fx2rd   1/1     Terminating   0          6s

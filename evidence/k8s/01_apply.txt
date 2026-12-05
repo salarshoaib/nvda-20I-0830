@@ -1,0 +1,7 @@
+namespace/nvda created
+configmap/nvda-config created
+persistentvolumeclaim/nvda-state created
+deployment.apps/nvda-agent created
+service/nvda-agent created
+deployment.apps/nvda-api created
+service/nvda-api created
