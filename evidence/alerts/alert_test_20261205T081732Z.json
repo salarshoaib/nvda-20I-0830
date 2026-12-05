@@ -1,0 +1,3 @@
+{"timestamp_utc":"2026-12-05T08:17:04Z","alertname":"NvdaAlertPipelineTest","receiver":"slack","destination":"real-slack",
+ "slack_notifications_total_before":"0","slack_notifications_total_after":"1",
+ "slack_notifications_failed_total":"0","webhook_url":"[REDACTED]"}

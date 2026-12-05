@@ -61,7 +61,7 @@ see BLOCKERS.md). Statuses below are taken from the audit of e2e run 47496118462
 | R52 | make test and make train work inside the deployment (CSV in dev, visible data in replay) | Makefile | Layer 3 | VERIFIED | |
 | R53 | GitHub Actions: tests + image build on push; versioned image to GHCR on main/release; no registry secrets | .github/workflows/ci.yml | gh run | VERIFIED | |
 | R54 | Prometheus scrapes real metrics; Grafana dashboard with data quality, drift, submissions, latency, model lifecycle | monitoring/ | Layer 2 queries | VERIFIED | |
-| R55 | Alert rule on data quality or drift; real Alertmanager -> Slack delivery; redacted evidence | monitoring/alertmanager, scripts/alert_test.sh | evidence/alerts/ | BLOCKED | |
+| R55 | Alert rule on data quality or drift; real Alertmanager -> Slack delivery; redacted evidence | monitoring/alertmanager, scripts/alert_test.sh | evidence/alerts/ | VERIFIED (delivery) | evidence/alerts/alert_test_20261205T081732Z.json (real Slack, 1 sent, 0 failed); rules + routing in evidence/verification/alert_rules.txt, alert_routing.txt (CI, fake receiver) |
 | R56 | Tests for data quality, leakage, contract, duplicates, promotion/fallback; pass on fresh build | tests/ | make test, CI | VERIFIED | |
 | R57 | No secrets in Git, traces, dashboards | .gitignore, secret scan | CI gitleaks | VERIFIED | |
 | R58 | No external market data during replay; no central calls in dev | client.py | tests/test_config.py | VERIFIED | |
