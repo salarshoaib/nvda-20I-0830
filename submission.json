@@ -1,0 +1,13 @@
+{
+  "challenge_path": "challenge.md",
+  "roll_no": "20I-0830",
+  "repo_url": "https://github.com/salarshoaib/nvda-20I-0830",
+  "plan_path": "PLAN.md",
+  "compose_path": "compose.yaml",
+  "test_command": "docker compose exec app make test",
+  "train_command": "docker compose exec app make train",
+  "evidence_path": "evidence/",
+  "prompt_log_path": "prompts.jsonl",
+  "model_manifest_path": "evidence/model_manifest.json",
+  "ci_workflow_path": ".github/workflows/ci.yml"
+}
