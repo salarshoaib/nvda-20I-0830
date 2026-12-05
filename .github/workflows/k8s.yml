@@ -22,10 +22,11 @@ jobs:
           sudo install minikube /usr/local/bin/minikube
           minikube start --driver=docker --cpus=2 --memory=4096 --kubernetes-version=v1.31.4 --wait=all
           kubectl version
-      - name: Build the app image inside Minikube (this commit)
+      - name: Build the app image (this commit) and load it into Minikube
         run: |
-          eval "$(minikube docker-env)"
           docker build -t nvda-app:k8s .
+          minikube image load nvda-app:k8s
+          minikube image ls | grep nvda-app
           sed 's#ghcr.io/salarshoaib/nvda-20i-0830:main#nvda-app:k8s#; s#IfNotPresent#Never#' k8s/nvda.yaml > /tmp/nvda.yaml
       - name: Deploy, probes, scaling
         run: |
