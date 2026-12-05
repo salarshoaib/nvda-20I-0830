@@ -1,0 +1,74 @@
+name: e2e
+
+# Layer 2 + Layer 3 on a clean runner: fresh checkout (no dvc pull), the real compose stack in offline mode, then
+# replay mode against the mock instructor API with scripted scenarios, alert routing, MLflow export, audit.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["final", "e2e-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  compose-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Host tools
+        run: pip install -r requirements.lock
+      - name: Offline mode boot (fresh clone, .env from .env.example, no credentials, no dvc pull)
+        run: |
+          cp .env.example .env
+          docker compose up --build -d
+          for i in $(seq 1 60); do curl -fsS localhost:8000/ready && break; sleep 5; done
+          mkdir -p evidence/verification
+          { echo "## offline"; date -u +%FT%TZ
+            for p in /health /ready /agent/status /prediction/latest; do echo "GET $p -> $(curl -s -o /tmp/b -w '%{http_code}' localhost:8000$p) $(cat /tmp/b)"; done
+            curl -s localhost:8000/metrics | grep -E '^nvda_(predictions_total|data_validation_failures_total|drift_detected|model_retrains_total|submission_failures_total|prediction_latency_seconds_count)'
+            docker compose ps
+          } | tee evidence/verification/layer3_offline_boot.txt
+      - name: make test and make train inside the deployment
+        run: |
+          docker compose exec -T app make test 2>&1 | tail -5 | tee evidence/verification/make_test_in_container.txt
+          docker compose exec -T app make train 2>&1 | tee evidence/verification/make_train.txt
+      - name: Grafana dashboard, Prometheus targets, MLflow runs
+        run: |
+          sleep 20
+          curl -s localhost:9090/api/v1/targets | python -c "import sys,json;print(json.dumps([[t['labels']['job'],t['health']] for t in json.load(sys.stdin)['data']['activeTargets']]))" | tee evidence/verification/prometheus_targets.txt
+          curl -s -u admin:change-me localhost:3000/api/dashboards/uid/nvda-ops | python -c "import sys,json;d=json.load(sys.stdin)['dashboard'];print(d['title'],len(d['panels']),'panels')" | tee evidence/verification/grafana_dashboard.txt
+          python scripts/export_mlflow.py http://localhost:5000
+      - name: Switch .env to replay against the mock (configuration-only change)
+        run: |
+          sed -i 's/^DATA_MODE=.*/DATA_MODE=replay/; s#^MARKET_API_URL=.*#MARKET_API_URL=http://mock-api:9000#; s/^MARKET_API_TOKEN=.*/MARKET_API_TOKEN=mock-token/; s/^SESSION_ID=.*/SESSION_ID=mock-01/' .env
+          docker compose --profile mock up --build -d
+          for i in $(seq 1 60); do curl -fsS localhost:8000/ready && break; sleep 5; done
+      - name: Layer 2 scenarios against the real stack
+        run: python scripts/e2e_compose.py
+      - name: Alert routing (Alertmanager -> fake Slack receiver; real Slack needs the private webhook)
+        run: |
+          curl -s localhost:9090/api/v1/rules | python -c "import sys,json;print([r['name'] for g in json.load(sys.stdin)['data']['groups'] for r in g['rules']])" | tee evidence/verification/alert_rules.txt
+          sh scripts/alert_test.sh | tee evidence/verification/alert_routing.txt
+          curl -s localhost:9100/received | tee -a evidence/verification/alert_routing.txt
+      - name: Export runtime evidence and MLflow runs (after retrains)
+        if: always()
+        run: |
+          python scripts/export_mlflow.py http://localhost:5000 || true
+          sh scripts/export_evidence.sh evidence/runtime_ci || true
+          docker compose logs --no-color app | tail -200 > evidence/verification/app_log_tail.txt || true
+      - name: Requirements audit
+        if: always()
+        run: python scripts/audit.py || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-evidence
+          path: |
+            evidence/verification/
+            evidence/mlflow/
+            evidence/alerts/
+            evidence/runtime_ci/
