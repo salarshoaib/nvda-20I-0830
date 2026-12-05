@@ -27,7 +27,9 @@ def main() -> None:
             settings = load_settings({**os.environ, "DATA_MODE": "offline"})
         except ConfigError:
             settings = None
-    app = create_app(settings, config_error=error)
+    # AGENT_ROLE=reader: read-only API replica (Kubernetes scaling); default: the single writer agent.
+    reader = os.environ.get("AGENT_ROLE", "agent").lower() == "reader"
+    app = create_app(settings, config_error=error, read_only=reader)
     uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8000")), log_level="warning",
                 access_log=False)
 

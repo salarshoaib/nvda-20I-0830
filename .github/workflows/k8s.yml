@@ -1,0 +1,90 @@
+name: k8s
+
+# Kubernetes bonus on Minikube: deploy k8s/nvda.yaml with an image built from this commit, check the probes,
+# scale the read-only API 1 -> 3 -> 1 and the single writer 1 -> 0 -> 1 (state kept on the volume).
+on:
+  workflow_dispatch:
+  push:
+    tags: ["final", "k8s-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  minikube:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start Minikube
+        run: |
+          curl -fsSLo minikube https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+          sudo install minikube /usr/local/bin/minikube
+          minikube start --driver=docker --cpus=2 --memory=4096 --kubernetes-version=v1.31.4 --wait=all
+          kubectl version
+      - name: Build the app image inside Minikube (this commit)
+        run: |
+          eval "$(minikube docker-env)"
+          docker build -t nvda-app:k8s .
+          sed 's#ghcr.io/salarshoaib/nvda-20i-0830:main#nvda-app:k8s#; s#IfNotPresent#Never#' k8s/nvda.yaml > /tmp/nvda.yaml
+      - name: Deploy, probes, scaling
+        run: |
+          set -o pipefail
+          mkdir -p evidence/k8s
+          E=evidence/k8s
+          kubectl apply -f /tmp/nvda.yaml | tee $E/01_apply.txt
+          kubectl -n nvda rollout status deploy/nvda-agent --timeout=600s | tee $E/02_writer_rollout.txt
+          kubectl -n nvda rollout restart deploy/nvda-api
+          kubectl -n nvda rollout status deploy/nvda-api --timeout=300s | tee $E/03_api_rollout.txt
+          { kubectl -n nvda get deploy,rs,pods,svc,pvc -o wide
+            echo; kubectl -n nvda get deploy nvda-agent -o jsonpath='{.spec.template.spec.containers[0].startupProbe}{"\n"}{.spec.template.spec.containers[0].livenessProbe}{"\n"}{.spec.template.spec.containers[0].readinessProbe}{"\n"}'
+          } | tee $E/04_resources_and_probes.txt
+          kubectl -n nvda port-forward svc/nvda-agent 18000:8000 >/tmp/pf1.log 2>&1 &
+          kubectl -n nvda port-forward svc/nvda-api 18001:8000 >/tmp/pf2.log 2>&1 &
+          sleep 5
+          { for p in /health /ready /agent/status /prediction/latest; do
+              echo "writer GET $p -> $(curl -s -w ' [%{http_code}]' localhost:18000$p)"; done
+            for p in /health /ready /agent/status; do
+              echo "reader GET $p -> $(curl -s -w ' [%{http_code}]' localhost:18001$p)"; done
+          } | tee $E/05_probes_http.txt
+          curl -fs localhost:18000/ready | grep -q '"ready":true'
+          curl -fs localhost:18001/ready | grep -q '"ready":true'
+          V1=$(curl -s localhost:18000/ready | python3 -c 'import sys,json;print(json.load(sys.stdin)["model_version"])')
+          # horizontal scaling of the read-only API
+          { date -u +%FT%TZ; kubectl -n nvda scale deploy/nvda-api --replicas=3
+            kubectl -n nvda rollout status deploy/nvda-api --timeout=300s
+            kubectl -n nvda get pods -l app=nvda-api -o wide
+            kubectl -n nvda get endpoints nvda-api -o jsonpath='{range .subsets[*].addresses[*]}{.ip}{"\n"}{end}'
+            echo "ready endpoints: $(kubectl -n nvda get endpoints nvda-api -o jsonpath='{.subsets[*].addresses[*].ip}' | wc -w)"
+          } | tee $E/06_scale_api_to_3.txt
+          test "$(kubectl -n nvda get deploy nvda-api -o jsonpath='{.status.readyReplicas}')" = "3"
+          { kubectl -n nvda scale deploy/nvda-api --replicas=1
+            kubectl -n nvda rollout status deploy/nvda-api --timeout=300s
+            kubectl -n nvda get pods -l app=nvda-api
+          } | tee $E/07_scale_api_to_1.txt
+          # single writer: stop and resume from the persistent volume (no retraining, same model)
+          { kubectl -n nvda scale deploy/nvda-agent --replicas=0
+            kubectl -n nvda wait --for=delete pod -l app=nvda-agent --timeout=120s || true
+            kubectl -n nvda get pods -l app=nvda-agent
+            kubectl -n nvda scale deploy/nvda-agent --replicas=1
+            kubectl -n nvda rollout status deploy/nvda-agent --timeout=300s
+            kubectl -n nvda get pods -l app=nvda-agent
+          } | tee $E/08_writer_0_to_1.txt
+          pkill -f "port-forward svc/nvda-agent" || true
+          kubectl -n nvda port-forward svc/nvda-agent 18000:8000 >/tmp/pf3.log 2>&1 &
+          sleep 5
+          V2=$(curl -s localhost:18000/ready | python3 -c 'import sys,json;print(json.load(sys.stdin)["model_version"])')
+          echo "model before scale-to-0: $V1 ; after resume: $V2" | tee -a $E/08_writer_0_to_1.txt
+          test "$V1" = "$V2"
+          kubectl -n nvda logs deploy/nvda-agent --tail=40 > $E/09_writer_log_tail.txt
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl -n nvda get all -o wide || true
+          kubectl -n nvda describe pods | tail -120 || true
+          kubectl -n nvda logs deploy/nvda-agent --all-containers --tail=80 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: k8s-evidence
+          path: evidence/k8s/

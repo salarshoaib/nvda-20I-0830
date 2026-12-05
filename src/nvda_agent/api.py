@@ -15,7 +15,9 @@ from .config import ConfigError, Settings
 
 
 def create_app(settings: Settings | None, agent: Agent | None = None, config_error: str | None = None,
-               start_agent: bool = True) -> FastAPI:
+               start_agent: bool = True, read_only: bool = False) -> FastAPI:
+    """read_only=True: API replica that never polls or submits; it serves the writer's state from the shared
+    volume, so it can be scaled horizontally without creating a second submitter."""
     app = FastAPI(title="NVDA market intelligence (roll %s)" % (settings.roll_no if settings else "?"))
     state = {"agent": agent, "error": config_error}
 
@@ -31,7 +33,7 @@ def create_app(settings: Settings | None, agent: Agent | None = None, config_err
             M.CONFIG_OK.set(0)
             M.set_state("CONFIG_ERROR")
             return
-        if start_agent:
+        if start_agent and not read_only:
             threading.Thread(target=state["agent"].run, name="agent", daemon=True).start()
 
     @app.on_event("shutdown")
@@ -58,6 +60,11 @@ def create_app(settings: Settings | None, agent: Agent | None = None, config_err
         a = state["agent"]
         if a is None or state["error"]:
             return JSONResponse({"ready": False, "model_version": None, "error": state["error"]}, 503)
+        if read_only:
+            entry = a.registry.current_entry()
+            body = {"ready": entry is not None, "model_version": entry["version"] if entry else None,
+                    "role": "read-only replica"}
+            return JSONResponse(body, 200 if entry else 503)
         _, entry = a.registry.serving()
         hb = M.HEARTBEAT._value.get()
         stale = hb > 0 and time.time() - hb > 120
@@ -86,7 +93,8 @@ def create_app(settings: Settings | None, agent: Agent | None = None, config_err
                     "error": state["error"]}
         keys = ("roll_no", "last_event_id", "state", "last_action", "model_version", "drift_detected",
                 "last_receipt_id")
-        return {k: a.status.get(k) for k in keys}
+        st = (a.store.get("status") or {}) if read_only else a.status
+        return {k: st.get(k) for k in keys}
 
     @app.get("/metrics")
     def metrics():

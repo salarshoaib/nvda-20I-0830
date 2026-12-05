@@ -1,0 +1,158 @@
+# Kubernetes bonus (minikube). Single-writer design: the agent submits exactly one decision per event, so the
+# writer Deployment `nvda-agent` runs exactly one replica (strategy Recreate: the old pod stops before the new
+# one starts, so two writers never overlap). Horizontal scaling is done on `nvda-api`, read-only API replicas
+# (AGENT_ROLE=reader) that serve the writer's state from the shared volume and never poll or submit.
+# Offline mode by default; for replay create the secret from .env (see k8s/README.md), never commit it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nvda
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nvda-config
+  namespace: nvda
+data:
+  ROLL_NO: "20I-0830"
+  DATA_MODE: "offline"
+  DATASET_PATH: "/app/data/nvda.csv"      # resolved from the DVC cache baked into the image
+  STATE_PATH: "/state"
+  EVIDENCE_PATH: "/evidence"
+  POLL_SECONDS: "30"
+  BARS_LIMIT: "750"
+  MLFLOW_TRACKING_URI: ""
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nvda-state
+  namespace: nvda
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nvda-agent
+  namespace: nvda
+  labels: {app: nvda-agent}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: nvda-agent}
+  template:
+    metadata:
+      labels: {app: nvda-agent}
+    spec:
+      initContainers:                    # hostPath-backed PVCs ignore fsGroup: hand the volume to uid 10001
+        - name: volume-owner
+          image: ghcr.io/salarshoaib/nvda-20i-0830:main
+          imagePullPolicy: IfNotPresent
+          securityContext: {runAsUser: 0}
+          command: ["sh", "-c", "mkdir -p /data/state /data/evidence && chown -R 10001:10001 /data"]
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      containers:
+        - name: app
+          image: ghcr.io/salarshoaib/nvda-20i-0830:main
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+              name: http
+          envFrom:
+            - configMapRef: {name: nvda-config}
+            - secretRef: {name: nvda-secrets, optional: true}   # MARKET_API_* / SESSION_ID for replay
+          securityContext: {runAsUser: 10001, runAsNonRoot: true}
+          volumeMounts:
+            - {name: data, mountPath: /state, subPath: state}
+            - {name: data, mountPath: /evidence, subPath: evidence}
+          startupProbe:                  # first boot trains the initial model before /ready can pass
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 4
+          readinessProbe:                # model loaded, config valid, agent heartbeat fresh
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests: {cpu: 250m, memory: 384Mi}
+            limits: {cpu: "1", memory: 1Gi}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: nvda-state}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nvda-agent
+  namespace: nvda
+spec:
+  selector: {app: nvda-agent}
+  ports:
+    - {name: http, port: 8000, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nvda-api
+  namespace: nvda
+  labels: {app: nvda-api}
+spec:
+  replicas: 1                            # scale with: kubectl -n nvda scale deployment nvda-api --replicas=3
+  selector:
+    matchLabels: {app: nvda-api}
+  template:
+    metadata:
+      labels: {app: nvda-api}
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/salarshoaib/nvda-20i-0830:main
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+              name: http
+          envFrom:
+            - configMapRef: {name: nvda-config}
+          env:
+            - {name: AGENT_ROLE, value: reader}
+          securityContext: {runAsUser: 10001, runAsNonRoot: true}
+          volumeMounts:
+            - {name: data, mountPath: /state, subPath: state}
+            - {name: data, mountPath: /evidence, subPath: evidence}
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 15
+            failureThreshold: 4
+          readinessProbe:                # ready once the writer has promoted a model
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 768Mi}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: nvda-state}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nvda-api
+  namespace: nvda
+spec:
+  selector: {app: nvda-api}
+  ports:
+    - {name: http, port: 8000, targetPort: http}

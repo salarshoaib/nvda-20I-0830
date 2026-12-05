@@ -358,3 +358,19 @@ def test_retry_after_is_never_undercut(env, mock):
     admin(mock, "release", {"window": 600})
     admin(mock, "fault", {"path": "bars", "status": 429, "retry_after": 12, "count": 1})
     assert a.tick() >= 12.0                                # rate-limited bars fetch waits Retry-After, not poll
+
+
+def test_read_only_replica_serves_writer_state_and_never_submits(env, mock):
+    """Kubernetes scaling: reader replicas share the writer's volume, never poll or submit."""
+    a = make_agent(env, mock)
+    a.tick()
+    admin(mock, "release")
+    a.tick()
+    reader = Agent(a.s)
+    c = TestClient(create_app(a.s, agent=reader, start_agent=True, read_only=True))
+    with c:
+        r = c.get("/ready").json()
+        assert r["ready"] and r["model_version"] == a.registry.current_entry()["version"]
+        assert c.get("/agent/status").json()["last_event_id"] == "evt-0001"
+        assert c.get("/prediction/latest").json()["event_id"] == "evt-0001"
+    assert len(TestClient(mock.app).get("/admin/state").json()["predictions"]) == 1
