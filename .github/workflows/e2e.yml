@@ -34,7 +34,8 @@ jobs:
           } | tee evidence/verification/layer3_offline_boot.txt
       - name: make test and make train inside the deployment
         run: |
-          docker compose exec -T app make test 2>&1 | tail -5 | tee evidence/verification/make_test_in_container.txt
+          set -o pipefail
+          docker compose exec -T app make test 2>&1 | tail -8 | tee evidence/verification/make_test_in_container.txt
           docker compose exec -T app make train 2>&1 | tee evidence/verification/make_train.txt
       - name: Grafana dashboard, Prometheus targets, MLflow runs
         run: |
@@ -59,9 +60,12 @@ jobs:
         run: |
           python scripts/export_mlflow.py http://localhost:5000 || true
           sh scripts/export_evidence.sh evidence/runtime_ci || true
+          cp evidence/runtime_ci/model_manifest.json evidence/model_manifest.json || true
           docker compose logs --no-color app | tail -200 > evidence/verification/app_log_tail.txt || true
       - name: Requirements audit
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python scripts/audit.py || true
       - uses: actions/upload-artifact@v4
         if: always()
@@ -72,3 +76,4 @@ jobs:
             evidence/mlflow/
             evidence/alerts/
             evidence/runtime_ci/
+            evidence/model_manifest.json

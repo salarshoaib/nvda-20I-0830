@@ -40,10 +40,22 @@ def labeled(table: pd.DataFrame) -> pd.DataFrame:
     return t.dropna(subset=FEATURES)
 
 
-def fit_candidate(train: pd.DataFrame, kind: str, params: dict, lam: float) -> NvdaModel:
+def recency_weights(n: int, halflife: float | None) -> np.ndarray | None:
+    """Exponential recency weights (newest row = 1), normalised to mean 1. None = unweighted."""
+    if not halflife or n == 0:
+        return None
+    w = 0.5 ** (np.arange(n - 1, -1, -1) / float(halflife))
+    return w / w.mean()
+
+
+def fit_candidate(train: pd.DataFrame, kind: str, params: dict, lam: float,
+                  halflife: float | None = None) -> NvdaModel:
     m = NvdaModel(kind=kind, params=params, lam=lam,
                   clip_lo=FROZEN_POLICY.prob_clip_lo, clip_hi=FROZEN_POLICY.prob_clip_hi)
-    m.fit(train, train["label"].to_numpy())
+    train = train.sort_values("date")
+    m.fit(train, train["label"].to_numpy(), sample_weight=recency_weights(len(train), halflife))
+    if halflife:
+        m.meta["recency_halflife_rows"] = halflife
     m.meta["trained_through"] = str(train["target_date"].max())
     m.meta["train_rows"] = int(len(train))
     m.meta["train_first_date"] = str(train["date"].min())

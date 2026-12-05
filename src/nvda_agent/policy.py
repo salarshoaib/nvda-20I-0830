@@ -38,7 +38,9 @@ class Policy:
     retrain_min_events_between: int = 5  # at most one retrain start per this many events
     retrain_min_labeled_rows: int = 120  # labeled rows from the replay source required to retrain safely
     retrain_holdout_rows: int = 30       # most recent labeled rows reserved for the quality gate
-    retrain_min_holdout_rows: int = 20   # holdout rows newer than the incumbent's cutoff required to judge
+    retrain_min_holdout_rows: int = 5    # fresh rows (newer than the incumbent's cutoff) needed to judge; a 10-day
+                                         # replay yields ~9, so 20 would block every retrain (DECISIONS.md D11)
+    retrain_recency_halflife_rows: int = 250  # candidate sample weights halve every this many rows back in time
     # ---- quality gate ----
     gate_min_brier_improvement: float = 0.0005   # candidate must beat incumbent Brier by at least this
     gate_max_baseline_excess: float = 0.005      # candidate Brier may exceed the baseline by at most this

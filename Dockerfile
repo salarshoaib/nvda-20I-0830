@@ -17,6 +17,9 @@ COPY tests ./tests
 COPY mock_server ./mock_server
 COPY scripts ./scripts
 COPY evidence/ml ./evidence/ml
+# DVC pointers + packaged DVC cache (120 KB): tests and training work in a fresh clone without `dvc pull`
+COPY data/*.dvc data/*.provenance.json ./data/
+COPY dvc_remote ./dvc_remote
 
 RUN useradd -u 10001 -m app && mkdir -p /state /evidence && chown -R app /state /evidence /app
 USER app

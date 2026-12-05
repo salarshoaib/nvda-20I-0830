@@ -202,7 +202,9 @@ class Agent:
                 self.record("ERROR", f"SESSION_HTTP_{r.status}", {"error": r.error, "hint": "check token/roll/session"},
                             central=False)
                 return 30.0
-            return min(30.0, max(poll, r.retry_after or poll * 2)) * (0.8 + 0.4 * random.random())
+            if r.retry_after is not None:                      # never earlier than the server asked
+                return max(poll, r.retry_after) * (1.0 + 0.2 * random.random())
+            return min(30.0, poll * 2) * (0.8 + 0.4 * random.random())
         s = r.body
         try:
             poll = float(s.get("poll_seconds") or self.s.poll_seconds)
@@ -219,35 +221,39 @@ class Agent:
         phase = s.get("phase")
         if phase == "WAITING":
             self._set(state="WAITING")
-            self.warmup(s)
+            return max(poll, self.warmup(s) or 0.0)
         elif phase == "OPEN" and s.get("event_id"):
-            self.handle_open(s)
+            return max(poll, self.handle_open(s) or 0.0)
         elif phase == "CLOSED":
             self._set(state="CLOSED")
             self.recover_closed(s)
         elif phase == "FINISHED":
             self.handle_finished(s)
-            return max(poll, 30.0)
+            return max(poll, 300.0)  # prediction polling stopped; slow liveness poll only, outbox keeps draining
         return poll
 
     # ------------------------------------------------------------------ phases
-    def warmup(self, s: dict) -> None:
+    def warmup(self, s: dict) -> float | None:
+        """Returns a minimum wait (Retry-After) when the server rate-limited the bars request."""
         if self.store.get(f"warmup_done:{self.s.session_id}"):
-            return
+            return None
         r = self.client.bars(self.s.bars_limit)
         if r.status != 200 or not isinstance(r.body, dict):
-            return
+            return r.retry_after
         path = self.evidence.archive_snapshot(self.s.session_id, None, r.raw)
         rep = validate_bars(r.body.get("bars"))
         self._absorb(rep, r.body.get("bars"), None)
         self.store.put(f"warmup_done:{self.s.session_id}", True)
         self.record("FETCH", "WARMUP", {"rows": rep.n_rows, "valid_rows": int(len(rep.valid)),
                                         "invalid_rows": rep.n_invalid, "snapshot": path}, None)
+        return None
 
     def recover_closed(self, s: dict) -> None:
         eid = self.status.get("last_event_id")
         d = self.store.get_decision(self.s.session_id, eid) if eid else None
-        if d and d["status"] == "PENDING" and not self.store.get(f"closed_retry:{eid}"):
+        # one identical retry after close: recovers the receipt if an earlier attempt was accepted but its
+        # response was lost (PENDING after a crash, or EXPIRED after a timed-out final attempt)
+        if d and d["status"] in ("PENDING", "EXPIRED") and not self.store.get(f"closed_retry:{eid}"):
             self.store.put(f"closed_retry:{eid}", True)
             self._post(d, closed=True)
 
@@ -264,37 +270,40 @@ class Agent:
             self.write_session_summary()
             self._set(state="FINISHED")
 
-    def handle_open(self, s: dict) -> None:
+    def handle_open(self, s: dict) -> float | None:
+        """Returns a minimum wait (Retry-After) when the bars request was rate-limited, else None."""
         eid = s["event_id"]
         existing = self.store.get_decision(self.s.session_id, eid)
         if existing:
             if existing["status"] == "PENDING":
                 self._post(existing)
-            return
+            return None
         t0 = time.perf_counter()
         self._set(state="PROCESSING", last_event_id=eid)
         r = self.client.bars(self.s.bars_limit)
         if r.status != 200 or not isinstance(r.body, dict):
-            self.record("FETCH", f"FAILED_{r.status}", {"error": r.error}, eid, central=False)
-            return
+            self.record("FETCH", f"FAILED_{r.status}", {"error": r.error, "retry_after": r.retry_after}, eid,
+                        central=False)
+            return r.retry_after
         b = r.body
         if (b.get("session_id"), b.get("event_id"), b.get("as_of")) != (s.get("session_id"), eid, s.get("as_of")):
             self.record("FETCH", "EVENT_MISMATCH_DISCARDED",
                         {"session": [s.get("session_id"), eid, s.get("as_of")],
                          "bars": [b.get("session_id"), b.get("event_id"), b.get("as_of")]}, eid, central=False)
-            return
+            return None
         snap = self.evidence.archive_snapshot(self.s.session_id, eid, r.raw)
         self.record("FETCH", "OK", {"rows": len(b.get("bars") or []) if isinstance(b.get("bars"), list) else None,
                                     "snapshot": snap, "as_of": s.get("as_of")}, eid, central=False)
         payload, info = self.decide(s, b.get("bars"), snap)
         if not self.store.insert_decision(self.s.session_id, eid, s.get("as_of"), s.get("next_session"),
                                           s.get("deadline_utc"), payload):
-            return
+            return None
         self.store.add_forecast(self.s.session_id, eid, s.get("as_of"), s.get("next_session"),
                                 payload["probability_up"], info.get("base"), payload["status"])
         self._post(self.store.get_decision(self.s.session_id, eid))
         M.LATENCY.observe(time.perf_counter() - t0)
         M.LAST_EVENT.set(time.time())
+        return None
 
     # ------------------------------------------------------------------ decision
     def _absorb(self, rep, raw_bars, event_id) -> list[dict]:
@@ -542,10 +551,19 @@ class Agent:
                 self.store.update_decision(self.s.session_id, eid, status="EXPIRED", error="deadline passed")
                 self.record("ERROR", "SUBMIT_DEADLINE_PASSED", {"http_status": r.status, "attempts": attempt}, eid)
                 return
-            wait = r.retry_after if r.retry_after is not None else min(8.0, 0.5 * 2 ** min(attempt, 4))
+            if r.retry_after is not None:              # honour Retry-After: jitter only lengthens the wait
+                wait = r.retry_after * (1.0 + 0.1 * random.random())
+            else:
+                wait = min(8.0, 0.5 * 2 ** min(attempt, 4)) * (0.9 + 0.2 * random.random())
             if deadline:
+                if r.retry_after is not None and now + r.retry_after >= deadline:
+                    self.store.update_decision(self.s.session_id, eid, status="EXPIRED",
+                                               error="Retry-After beyond deadline")
+                    self.record("ERROR", "SUBMIT_DEADLINE_PASSED", {"http_status": r.status, "attempts": attempt,
+                                                                    "retry_after": r.retry_after}, eid)
+                    return
                 wait = min(wait, max(0.0, deadline - now - 0.5))
-            self.sleep(wait * (0.9 + 0.2 * random.random()))
+            self.sleep(wait)
 
     # ------------------------------------------------------------------ evidence outbox
     def outbox_loop(self) -> None:

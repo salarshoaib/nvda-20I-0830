@@ -156,7 +156,7 @@ def load_csv(path: str) -> ValidationReport:
     return validate_bars(rows)
 
 
-def resolve_dataset(path: str, remote_dirs=("/dvc_remote", "dvc_remote")) -> str:
+def resolve_dataset(path: str, remote_dirs=("/dvc_remote", "/app/dvc_remote", "dvc_remote")) -> str:
     """Return a readable dataset path. If the DVC-tracked file has not been pulled, read the identical bytes
     from the packaged DVC cache committed in the repo (content-addressed by the md5 in <file>.dvc)."""
     import os

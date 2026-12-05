@@ -37,7 +37,7 @@ jobs:
       - name: Docker build
         run: docker build -t nvda-app:ci .
       - name: Tests inside the built image
-        run: docker run --rm -v "$PWD/data:/app/data:ro" -v "$PWD/dvc_remote:/app/dvc_remote:ro" nvda-app:ci make test
+        run: docker run --rm nvda-app:ci make test   # no mounts: the image alone must pass
 
   publish:
     needs: test

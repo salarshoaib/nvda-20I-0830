@@ -115,10 +115,11 @@ def retrain_job(dataset_path: str, api_bars: list[dict], incumbent: dict | None,
     hold = api_lab.tail(policy.retrain_holdout_rows)
     hold = hold[hold["date"] > inc_cutoff]
     if len(hold) < policy.retrain_min_holdout_rows:
-        return out | {"status": "BLOCKED", "reason": f"only {len(hold)} holdout rows newer than incumbent cutoff "
+        return out | {"status": "BLOCKED", "reason": f"only {len(hold)} fresh holdout rows newer than incumbent cutoff "
                       f"{inc_cutoff} (< {policy.retrain_min_holdout_rows})"}
     train = lab[lab["target_date"] < hold["date"].min()]
-    cand_model = fit_candidate(train, CHOSEN["kind"], CHOSEN["params"], CHOSEN["lam"])
+    cand_model = fit_candidate(train, CHOSEN["kind"], CHOSEN["params"], CHOSEN["lam"],
+                               halflife=policy.retrain_recency_halflife_rows)
     cand_model.meta.update({"trigger": trigger.get("evidence_id"), "data_version": trigger.get("data_version"),
                             "api_rows": int((train["source"] == "api").sum())})
     reg = Registry(state_path)

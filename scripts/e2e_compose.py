@@ -119,16 +119,38 @@ def main() -> int:
                                    "/evidence/agent_events.jsonl"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     drift = 1.0 if detected_any not in ("", "0") else (metric("nvda_drift_detected") or 0.0)
     check("drift detected after shift", drift == 1.0, {"gauge_or_events": drift, "detected_records": detected_any.strip()})
-    ev = [json.loads(x) for x in subprocess.run(
-        ["docker", "compose", "exec", "-T", "app", "cat", "/evidence/agent_events.jsonl"], cwd=ROOT,
-        capture_output=True, text=True).stdout.splitlines() if x.strip()]
+    def agent_events():
+        out = subprocess.run(["docker", "compose", "exec", "-T", "app", "cat", "/evidence/agent_events.jsonl"],
+                             cwd=ROOT, capture_output=True, text=True).stdout
+        return [json.loads(x) for x in out.splitlines() if x.strip()]
+
+    def gate_decided():
+        return any((e["action"], e["outcome"]) in (("PROMOTE", "SERVING"), ("REJECT", "INCUMBENT_KEPT"))
+                   and e["event_id"] for e in agent_events())
+
+    # the retrain runs in a worker process; give it time (spawn + MLflow logging), releasing events slowly so
+    # a BLOCKED attempt is retried automatically as fresh labeled rows become visible
+    for _ in range(12):
+        if wait_for(gate_decided, 20, 2):
+            break
+        release()
+    ev = agent_events()
     acts = {(e["action"], e["outcome"]) for e in ev}
     check("RETRAIN_REQUESTED recorded", any(a == "RETRAIN_REQUESTED" for a, _ in acts), sorted(acts)[:40])
     check("retrain attempted (TRAIN STARTED)", ("TRAIN", "STARTED") in acts)
     retr = {o: metric(f'nvda_model_retrains_total{{outcome="{o}"}}') for o in ("promoted", "rejected", "failed")}
-    blocked = any(o == "BLOCKED_INSUFFICIENT_DATA" for _, o in acts)
-    check("retrain result recorded (blocked, promoted or rejected)", blocked or sum(v or 0 for v in retr.values()) > 0,
-          {"blocked": blocked, **retr})
+    check("retrain finished: TRAIN SUCCEEDED + QUALITY_CHECK", ("TRAIN", "SUCCEEDED") in acts
+          and any(a == "QUALITY_CHECK" and e["event_id"] for e in ev for a in [e["action"]]),
+          [e["details"] for e in ev if e["action"] == "QUALITY_CHECK" and e["event_id"]][-1:])
+    decision = [(e["action"], e["outcome"], e["details"]) for e in ev
+                if e["action"] in ("PROMOTE", "REJECT") and e["event_id"]]
+    check("gate decision applied automatically (PROMOTE or REJECT) and metric counted",
+          bool(decision) and sum(v or 0 for v in retr.values()) >= 1, {"decision": decision[-1:], **retr})
+    if decision and decision[-1][0] == "PROMOTE":
+        new_v = decision[-1][2]["new_version"]
+        release()
+        check("promoted model serves the next prediction", mstate()["predictions"][-1]["model_version"] == new_v,
+              {"new_version": new_v, "last_payload_model": mstate()["predictions"][-1]["model_version"]})
     # central evidence
     st = mstate()
     check("central evidence delivered incl. DRIFT_CHECK", "DRIFT_CHECK" in st["evidence_actions"],

@@ -266,6 +266,23 @@ def _seed_incumbent(env, poisoned: bool):
     return reg.promote(reg.save_candidate(m), "seeded incumbent for test")
 
 
+def test_short_replay_drift_reaches_gate_decision_with_default_policy(env, mock):
+    """With default gate thresholds, a short replay (20 events) must get past BLOCKED to a real gate decision."""
+    a = make_agent(env, mock, {"retrain_min_events_between": 1})
+    a.tick()
+    _run_drift_events(a, mock, n=20)
+    ev = events(a)
+    assert any(e["action"] == "DRIFT_CHECK" and e["outcome"] == "DETECTED" for e in ev)
+    qc = [e for e in ev if e["action"] == "QUALITY_CHECK" and e["details"].get("checks")]
+    assert qc, [(e["action"], e["outcome"]) for e in ev if e["action"] in ("TRAIN", "RETRAIN_REQUESTED")]
+    assert 5 <= qc[0]["details"]["holdout_rows"] <= 30
+    decided = [e for e in ev if (e["action"], e["outcome"]) in (("PROMOTE", "SERVING"), ("REJECT", "INCUMBENT_KEPT"))]
+    assert decided
+    serving = a.registry.serving()[1]["version"]
+    assert len(decided) >= 2  # bootstrap PROMOTE + the retrain decision
+    assert serving.startswith("nvda-v2-" if decided[-1]["action"] == "PROMOTE" else "nvda-v1-")
+
+
 def test_drift_retrain_gate_promotes_and_new_model_serves(env, mock):
     old = _seed_incumbent(env, poisoned=True)               # weak incumbent -> a fresh candidate must beat it
     a = make_agent(env, mock, RETRAIN_POLICY)
@@ -300,7 +317,7 @@ def test_drift_retrain_gate_rejects_poisoned_candidate_incumbent_keeps_serving(e
     import nvda_agent.trainer as T
     real_fit = T.fit_candidate
 
-    def poisoned_fit(train, kind, params, lam):                          # simulate poisoned training data
+    def poisoned_fit(train, kind, params, lam, **kw):                          # simulate poisoned training data
         return real_fit(train.assign(label=1 - train["label"]), "lr", {"C": 10.0}, 1.0)
 
     monkeypatch.setattr(T, "fit_candidate", poisoned_fit)
@@ -320,3 +337,21 @@ def test_drift_retrain_gate_rejects_poisoned_candidate_incumbent_keeps_serving(e
     assert M.RETRAINS.labels(outcome="rejected")._value.get() == before + 1
     rejected_files = [f for f in os.listdir(a.registry.dir) if f.startswith("rejected-")]
     assert rejected_files                                              # kept for provenance, never served
+
+
+def test_retry_after_is_never_undercut(env, mock):
+    """429 Retry-After on predictions, session and bars: the agent never comes back earlier than asked."""
+    a = make_agent(env, mock)
+    slept: list[float] = []
+    a.sleep = slept.append
+    a.tick()
+    admin(mock, "release", {"window": 600})
+    admin(mock, "fault", {"path": "predictions", "status": 429, "retry_after": 7, "count": 2})
+    a.tick()
+    assert len(slept) == 2 and min(slept) >= 7.0
+    assert a.store.get_decision("mock-01", "evt-0001")["status"] == "ACCEPTED"
+    admin(mock, "fault", {"path": "session", "status": 429, "retry_after": 45, "count": 1})
+    assert a.tick() >= 45.0                                # no 30 s cap when the server sets Retry-After
+    admin(mock, "release", {"window": 600})
+    admin(mock, "fault", {"path": "bars", "status": 429, "retry_after": 12, "count": 1})
+    assert a.tick() >= 12.0                                # rate-limited bars fetch waits Retry-After, not poll
