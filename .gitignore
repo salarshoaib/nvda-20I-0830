@@ -22,7 +22,6 @@ mlartifacts/
 
 # dvc-managed data (tracked through .dvc files)
 /data/all_stocks_5yr.csv
-/data/nvda.csv
 /data/nvda_synthetic_shift.csv
 
 # misc
