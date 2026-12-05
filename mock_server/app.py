@@ -49,7 +49,8 @@ def _bdays(start: str, n: int) -> list[str]:
 
 
 def _build(seed: int = 830):
-    dev = pd.read_csv(DATA, dtype={"date": str})
+    from nvda_agent.data import resolve_dataset
+    dev = pd.read_csv(resolve_dataset(DATA), dtype={"date": str})
     scale = 0.25
     warm = [{"date": r.date, "open": round(r.open * scale, 4), "high": round(r.high * scale, 4),
              "low": round(r.low * scale, 4), "close": round(r.close * scale, 4), "volume": int(r.volume * 4)}

@@ -1,0 +1,114 @@
+name: nvda20i0830
+
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "5"}
+
+services:
+  app:
+    build: .
+    image: nvda-20i-0830-app:local
+    env_file: .env
+    environment:
+      STATE_PATH: /state
+      EVIDENCE_PATH: ${EVIDENCE_PATH:-/evidence}
+      MLFLOW_TRACKING_URI: ${MLFLOW_TRACKING_URI:-http://mlflow:5000}
+    ports: ["8000:8000"]
+    volumes:
+      - state:/state
+      - evidence:/evidence
+      - ./data:/data:ro
+      - ./dvc_remote:/dvc_remote:ro
+    depends_on:
+      mlflow: {condition: service_started}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health >/dev/null && curl -fsS http://localhost:8000/metrics | grep -q nvda_agent_heartbeat"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    restart: unless-stopped
+    logging: *logging
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.19.0
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts --serve-artifacts
+    ports: ["5000:5000"]
+    volumes: [mlflow:/mlflow]
+    restart: unless-stopped
+    logging: *logging
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=2GB
+    ports: ["9090:9090"]
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus:/prometheus
+    restart: unless-stopped
+    logging: *logging
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    entrypoint: ["/bin/sh", "/etc/alertmanager/entrypoint.sh"]
+    environment:
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+    ports: ["9093:9093"]
+    volumes:
+      - ./monitoring/alertmanager:/etc/alertmanager:ro
+      - alertmanager:/alertmanager
+    restart: unless-stopped
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports: ["3000:3000"]
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    restart: unless-stopped
+    logging: *logging
+
+  # development only: `docker compose --profile mock up -d` and point MARKET_API_URL at http://mock-api:9000
+  mock-api:
+    profiles: ["mock"]
+    image: nvda-20i-0830-app:local
+    command: ["python", "-m", "uvicorn", "mock_server.app:app", "--host", "0.0.0.0", "--port", "9000"]
+    environment:
+      MOCK_DATASET: /data/nvda.csv
+      MOCK_SESSION_ID: ${SESSION_ID:-mock-01}
+      MOCK_ROLL_NO: ${ROLL_NO:-20I-0830}
+      MOCK_TOKEN: ${MARKET_API_TOKEN:-mock-token}
+      MOCK_EVENT_WINDOW: ${MOCK_EVENT_WINDOW:-90}
+      MOCK_AUTO_RELEASE_SECONDS: ${MOCK_AUTO_RELEASE_SECONDS:-0}
+      MOCK_AUTO_EVENTS: ${MOCK_AUTO_EVENTS:-0}
+    ports: ["9000:9000"]
+    volumes: ["./data:/data:ro", "./dvc_remote:/dvc_remote:ro"]
+    logging: *logging
+
+  # development only: captures Alertmanager Slack-format posts when no real webhook is available
+  fake-slack:
+    profiles: ["mock"]
+    image: nvda-20i-0830-app:local
+    command: ["python", "-m", "uvicorn", "mock_server.fake_slack:app", "--host", "0.0.0.0", "--port", "9100"]
+    ports: ["9100:9100"]
+    logging: *logging
+
+volumes:
+  state:
+  evidence:
+  mlflow:
+  prometheus:
+  grafana:
+  alertmanager:

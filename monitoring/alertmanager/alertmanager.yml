@@ -1,0 +1,15 @@
+global:
+  resolve_timeout: 5m
+route:
+  receiver: slack
+  group_by: [alertname]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 4h
+receivers:
+  - name: slack
+    slack_configs:
+      - api_url_file: /alertmanager/slack_webhook_url
+        send_resolved: true
+        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} (nvda-20I-0830)'
+        text: '{{ range .Alerts }}{{ .Annotations.summary }} {{ .Annotations.description }}{{ "\n" }}{{ end }}'

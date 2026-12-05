@@ -143,7 +143,7 @@ def empty_frame() -> pd.DataFrame:
 
 def load_csv(path: str) -> ValidationReport:
     """Load a six-column NVDA CSV and validate it with the same rules as API bars."""
-    raw = pd.read_csv(path, dtype={"date": str})
+    raw = pd.read_csv(resolve_dataset(path), dtype={"date": str})
     missing = [c for c in COLUMNS if c not in raw.columns]
     if missing:
         raise ValueError(f"{path}: missing columns {missing}")
@@ -156,6 +156,25 @@ def load_csv(path: str) -> ValidationReport:
     return validate_bars(rows)
 
 
+def resolve_dataset(path: str, remote_dirs=("/dvc_remote", "dvc_remote")) -> str:
+    """Return a readable dataset path. If the DVC-tracked file has not been pulled, read the identical bytes
+    from the packaged DVC cache committed in the repo (content-addressed by the md5 in <file>.dvc)."""
+    import os
+    import re
+    if os.path.exists(path):
+        return path
+    dvc_file = path + ".dvc"
+    if os.path.exists(dvc_file):
+        m = re.search(r"md5:\s*([0-9a-f]{32})", open(dvc_file, encoding="utf-8").read())
+        if m:
+            h = m.group(1)
+            for root in remote_dirs:
+                cand = os.path.join(root, "files", "md5", h[:2], h[2:])
+                if os.path.exists(cand):
+                    return cand
+    return path
+
+
 def frame_to_bars(df: pd.DataFrame) -> list[dict]:
     return [{"date": r.date, "open": float(r.open), "high": float(r.high), "low": float(r.low),
              "close": float(r.close), "volume": int(r.volume)} for r in df.itertuples(index=False)]
@@ -163,7 +182,7 @@ def frame_to_bars(df: pd.DataFrame) -> list[dict]:
 
 def file_sha256(path: str) -> str:
     h = hashlib.sha256()
-    with open(path, "rb") as f:
+    with open(resolve_dataset(path), "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()

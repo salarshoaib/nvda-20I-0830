@@ -1,0 +1,42 @@
+groups:
+  - name: nvda
+    rules:
+      - alert: NvdaDataQualityFailure
+        expr: increase(nvda_data_validation_failures_total[15m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "Invalid NVDA bars received ({{ $value }} new in 15m)"
+          description: "Malformed rows were rejected by the validator (data-quality event, not drift)."
+      - alert: NvdaDriftDetected
+        expr: nvda_drift_detected == 1
+        labels: {severity: warning}
+        annotations:
+          summary: "Data or performance drift detected; automatic retraining requested"
+      - alert: NvdaSubmissionFailures
+        expr: increase(nvda_submission_failures_total[15m]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "Prediction submission attempts failed ({{ $value }} in 15m)"
+      - alert: NvdaRetrainRejectedOrFailed
+        expr: increase(nvda_model_retrains_total{outcome=~"rejected|failed"}[1h]) > 0
+        labels: {severity: info}
+        annotations:
+          summary: "A retrain candidate was {{ $labels.outcome }}; incumbent keeps serving"
+      - alert: NvdaAppDown
+        expr: up{job="nvda-app"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "NVDA app is not reachable by Prometheus"
+      - alert: NvdaAgentStalled
+        expr: time() - nvda_agent_heartbeat_timestamp_seconds > 180
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Agent loop heartbeat is older than 3 minutes"
+      - alert: NvdaEvidenceBacklog
+        expr: nvda_evidence_outbox_depth > 50
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Central evidence outbox is backing up ({{ $value }} pending)"
