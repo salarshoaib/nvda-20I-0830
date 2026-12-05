@@ -1,0 +1,27 @@
+{
+  "current": {
+    "data_version": "nvda.csv@7d6111d0d9ec",
+    "mlflow_run_id": "fb351befd6234a4d9f384b45309d361d",
+    "path": "/state/models/nvda-v1-b8662a6c.joblib",
+    "previous": null,
+    "promoted_at": 1796457194.1212292,
+    "reason": "initial",
+    "sha256": "b8662a6c828c572034c1287e38f35c7a07eaebfbe2db9b9738ef83ccb4ec78c3",
+    "trained_through": "2018-02-07",
+    "version": "nvda-v1-b8662a6c"
+  },
+  "history": [
+    {
+      "data_version": "nvda.csv@7d6111d0d9ec",
+      "mlflow_run_id": "fb351befd6234a4d9f384b45309d361d",
+      "path": "/state/models/nvda-v1-b8662a6c.joblib",
+      "previous": null,
+      "promoted_at": 1796457194.1212292,
+      "reason": "initial",
+      "sha256": "b8662a6c828c572034c1287e38f35c7a07eaebfbe2db9b9738ef83ccb4ec78c3",
+      "trained_through": "2018-02-07",
+      "version": "nvda-v1-b8662a6c"
+    }
+  ],
+  "next_version": 2
+}

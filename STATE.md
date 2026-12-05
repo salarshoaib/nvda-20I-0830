@@ -1,7 +1,11 @@
 # STATE
 
-- Phase: 1 (plan committed), starting M2 data layer.
-- Done: preflight (tools, auth, dataset facts), plan, requirements ledger, decisions skeleton.
-- Verified: dataset facts (619,040 rows; 505 tickers; NVDA 1,259 rows; 11 null opens, 8 null highs/lows).
-- Next: data loader/validator + tests, then ML experiment.
-- Open blockers: see BLOCKERS.md.
+- Phase: final verification and freeze (deadline 14:20 PKT, 2026-12-05).
+- Done: data (NVDA only, DVC data-v1/v2), model selection, drift calibration, agent + API + mock, drift -> retrain
+  -> gate -> promote/reject (tests + Compose run), Docker/Compose/monitoring, CI (tests, in-image tests, gitleaks,
+  GHCR multi-arch), e2e workflow (Layer 2 28/28, Layer 3), soak, adversarial review fixes (DECISIONS D11),
+  redacted transcripts, requirements audit (66 verified, 0 failed, 3 blocked).
+- Verified: see `evidence/verification/traceability.md` (e2e run 47496118462) and REQUIREMENTS.md statuses.
+- Open blockers (BLOCKERS.md): Slack webhook (B1), exercise text (B2), always-on host (B3), invitations (B4),
+  challenge.md placeholder (B6).
+- Next: tag `final`, GitHub Release; after the freeze, configuration-only deployment on the VM (`deploy/`).

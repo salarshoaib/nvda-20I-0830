@@ -1,0 +1,15 @@
+{
+  "session_id": "mock-01",
+  "decisions": {
+    "ACCEPTED": 34
+  },
+  "matured": 34,
+  "outbox": {
+    "PENDING": 1,
+    "SENT": 113
+  },
+  "brier": 0.2607093927722258,
+  "baseline_brier": 0.25809139784946233,
+  "accuracy": 0.5161290322580645,
+  "coverage": 0.9117647058823529
+}

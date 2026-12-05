@@ -117,13 +117,23 @@ named volumes.
 
 ## Testing
 
-`make test` = ruff + pytest (60 tests): validation of every invalid case, leakage (features never use future rows,
+`make test` = ruff + pytest (62 tests, also run inside the image by CI with no mounts): validation of every invalid case, leakage (features never use future rows,
 labels/ties, walk-forward cutoffs, scaler fit on train only, no feature across a source seam), contract (exact
 keys, direction rule, abstention envelope, canonical hash), idempotence and restarts, retries with identical
 payloads, drift (fires/silent/min-sample/scale invariance), the drift → retrain → gate path end to end with both
 **promotion** (the new model serves the next event) and **rejection** (poisoned candidate, incumbent keeps serving),
-fallback on a corrupt model, endpoints and metric names, config validation. Verification results are in
-`evidence/verification/`.
+fallback on a corrupt model, endpoints and metric names, config validation, Retry-After never undercut.
+
+Three verification layers (results in `evidence/verification/`):
+1. Layer 1: unit/integration tests (`layer1_pytest.txt`, `pytest_junit.xml`, `make_test_in_container.txt`).
+2. Layer 2: `scripts/e2e_compose.py` drives the real Compose stack against the mock API: malformed bars, 429/503,
+   event mismatch, restart mid-event, volatility shift -> drift -> retrain -> quality gate -> decision, FINISHED.
+   Run 47496118462: 28/28 passed; the gate rejected the candidate (`beats_incumbent` failed) and the incumbent
+   kept serving (`layer2.json`, `../runtime_ci/agent_events.jsonl`).
+3. Layer 3: fresh-checkout offline boot, `make train` in the container, Grafana/Prometheus/MLflow checks
+   (`layer3_offline_boot.txt`, `make_train.txt`), a compressed soak (200 events, 18 restarts, 61 faults: 0 missed,
+   0 duplicates, `soak.json`), an independent adversarial review (DECISIONS.md D11), and `scripts/audit.py`
+   (`traceability.md`: 66 verified, 0 failed, 3 blocked on user inputs).
 
 ## Limitations
 
@@ -132,6 +142,12 @@ fallback on a corrupt model, endpoints and metric names, config validation. Veri
   source, but an undocumented basis change inside the replay would look like a price jump.
 - Drift tests on 30 bars have limited power for mean shifts (about 9% detection for +0.6%/day); volatility and
   volume shifts are detected far more reliably (83% and 74% in calibration).
-- Retraining needs at least 120 labeled replay rows and 20 holdout rows newer than the serving model; earlier
-  alerts are recorded as blocked and retried automatically.
+- Retraining needs at least 5 fresh labeled replay rows (newer than the serving model's cutoff) as the gate
+  holdout; earlier alerts are recorded as blocked and retried automatically. A 5 to 30 row holdout has little
+  statistical power, so the gate favours the incumbent (DECISIONS.md D11).
+- A 30-bar drift window needs roughly 15+ post-shift bars to fire, and performance drift needs 20 matured labels,
+  so in a 10-day replay a late shift may go undetected. The thresholds were calibrated on history and not
+  loosened at the last minute.
+- Kubernetes (bonus) is not implemented; the deployment is Docker Compose on one always-on VM (`deploy/`).
+- No guarantee of returns; this is a forecasting exercise, not investment advice.
 - Data availability depends on the instructor API; during outages the agent backs off and cannot submit.

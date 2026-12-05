@@ -1,0 +1,29 @@
+{
+  "model_path": "models/nvda-v1-b8662a6c.joblib",
+  "model_version": "nvda-v1-b8662a6c",
+  "model_sha256": "b8662a6c828c572034c1287e38f35c7a07eaebfbe2db9b9738ef83ccb4ec78c3",
+  "training_cutoff": "2018-02-07",
+  "dataset": "nvda.csv",
+  "dataset_sha256": "7d6111d0d9ec78b6b310038e1a65dd78ac76769dde5d3c96e46cdef531e17d48",
+  "data_version": "nvda.csv@7d6111d0d9ec",
+  "dvc_revision": "data-v1 (data/nvda.csv.dvc)",
+  "mlflow_run_id": "fb351befd6234a4d9f384b45309d361d",
+  "validation_metrics": {
+    "n": 256,
+    "brier": 0.24985546567421166,
+    "baseline_brier": 0.25125651041666663,
+    "brier_skill": 0.0055761529925396625,
+    "log_loss": 0.6929652094206458,
+    "accuracy": 0.57421875,
+    "balanced_accuracy": 0.5163690476190476,
+    "up_fraction": 0.5625,
+    "mean_prob": 0.5608620068185592,
+    "prob_std": 0.03203408816514836
+  },
+  "promoted_at_utc": "2026-12-05T07:53:14.135067Z",
+  "previous_version": null,
+  "fallbacks": {
+    "last_known_good": null,
+    "baseline": "baseline-prior-v1"
+  }
+}

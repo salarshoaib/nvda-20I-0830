@@ -93,10 +93,12 @@ Malformed rows are a data-quality event: removed before drift is computed, count
 - Debounce: an alert is new and actionable on a clear -> detected transition, or again after 10 events of
   continuous detection. Each new actionable alert writes `RETRAIN_REQUESTED` and queues a persisted retrain.
 - At most one retrain start per 5 events; training runs in a separate process, so polling and submission continue.
-- Safe-data rule: at least 120 labeled replay rows; the 30 most recent labeled rows are the gate holdout and at
-  least 20 of them must be newer than the serving model's `trained_through`. Otherwise the attempt is recorded as
-  `BLOCKED_INSUFFICIENT_DATA` and retried automatically on later events (the request stays persisted).
-- Candidate: same model family, fitted on dev + replay rows whose target date precedes the holdout.
+- Safe-data rule: at least 120 labeled rows from the API source; the gate holdout is the newest labeled rows
+  (at most 30) that are newer than the serving model's `trained_through`, and at least 5 such fresh rows are
+  required (changed from 20, see D11). Otherwise the attempt is recorded as `BLOCKED_INSUFFICIENT_DATA` and retried
+  automatically on later events (the request stays persisted).
+- Candidate: same model family, fitted on dev + replay rows whose target date precedes the holdout, with
+  exponential recency weights (half-life 250 rows) so that after drift it leans on the newest regime.
 - Quality gate (`gate.py`), all must pass: candidate Brier <= incumbent Brier - 0.0005 on the holdout; candidate
   Brier <= baseline Brier + 0.005; probabilities finite in [0,1]; non-degenerate (std > 1e-6); the saved artifact
   reloads and reproduces its predictions exactly; SHA-256 computed.
@@ -147,7 +149,41 @@ cannot change behaviour; fixed compose project name so volumes keep their names;
 | Risk | Mitigation / status |
 |---|---|
 | Model worse than baseline in the replay regime | shrinkage 0.25, performance-drift alert, gate requires not worse than baseline |
-| Retraining never possible (too few events) | blocked attempts recorded and retried; service keeps predicting |
+| Retraining never possible (too few events) | D11: 5 fresh rows suffice; blocked attempts recorded and retried |
+| Drift not visible within a short replay | 30-bar window needs roughly 15+ post-shift bars (D11); documented |
 | Host clock skew | server time from the HTTP Date header |
 | Slack webhook not yet provided | BLOCKERS.md B1; fake receiver for local routing tests |
 | Host availability for 10 days | BLOCKERS.md B3 |
+
+## D11. Changes after the adversarial review (2026-12-05)
+
+An independent review (a separate agent reading only the README and the code) found these; each was fixed or
+is documented here.
+
+- **Retrain could never reach the gate in the real replay.** The warm-up `/v1/bars` returns development history,
+  so only replay events are newer than the incumbent's `trained_through`. A 10-trading-day replay yields at most
+  about 9 such labeled rows, and the gate required 20, so every retrain would have ended `BLOCKED`. Now 5 fresh
+  rows are enough. The candidate is recency-weighted (otherwise, trained on the same history, it would be almost
+  identical to the incumbent and could never win). Honest caveat: a 5 to 9 row holdout has little statistical
+  power, so the gate is deliberately biased towards keeping the incumbent (it must win by 0.0005 Brier and must
+  not be worse than the baseline). New test with the default policy:
+  `test_short_replay_drift_reaches_gate_decision_with_default_policy`.
+- **Drift needs time to show.** The data-drift window is 30 bars, calibrated on history (D4) for about 1%
+  false alarms per day. A volatility x4 shift is detected after about 15 to 26 post-shift bars (Layer 2 and
+  the tests), not in the first few. I did not shorten the window at the last minute without recalibrating it,
+  because that would raise false alarms in an unvalidated way. Performance drift needs 20 matured labels, so in a
+  10-day replay it cannot trigger. Both are limitations, not hidden.
+- **Retry-After could be undercut** (jitter could shorten it; session waits capped at 30 s; bars 429 ignored it).
+  Now jitter only lengthens a Retry-After wait, there is no cap, and a rate-limited bars fetch returns its
+  Retry-After to the poll loop. If Retry-After would land past `deadline_utc`, the decision is marked EXPIRED
+  rather than retried early. Test: `test_retry_after_is_never_undercut`.
+- **Lost receipt after the last attempt timed out.** An EXPIRED decision now gets one identical retry after the
+  event closes, which recovers the receipt if the server had in fact accepted it.
+- **`make test` inside the deployment failed** (22 errors) because the image had no data and CI hid it by
+  mounting `./data` (and the e2e step piped through `tail`). The image now carries `data/*.dvc` and the 120 KB
+  packaged DVC cache, CI runs the in-image tests without mounts, and the e2e step uses `pipefail`.
+- **After FINISHED** the session is polled every 300 s (liveness only); no bars are fetched; the outbox keeps
+  draining until `evidence_deadline_utc`.
+- **Not changed, by choice:** when the model cannot be used, the base-rate predictor is submitted under its own
+  registered version `baseline-prior-v1` with its own hash (D6). The `model_version` therefore names the artifact
+  that actually produced the probability; it is not a promotion and is never written as one.

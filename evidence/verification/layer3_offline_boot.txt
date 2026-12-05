@@ -1,0 +1,21 @@
+## offline
+2026-12-05T07:53:17Z
+GET /health -> 200 {"status":"ok","roll_no":"20I-0830"}
+GET /ready -> 200 {"ready":true,"model_version":"nvda-v1-b8662a6c"}
+GET /agent/status -> 200 {"roll_no":"20I-0830","last_event_id":null,"state":"OFFLINE_READY","last_action":"PROMOTE","model_version":"nvda-v1-b8662a6c","drift_detected":false,"last_receipt_id":null}
+GET /prediction/latest -> 404 {"error_code":"NOT_FOUND","message":"no prediction attempted yet"}
+nvda_predictions_total{status="PREDICTED"} 0.0
+nvda_predictions_total{status="ABSTAINED"} 0.0
+nvda_data_validation_failures_total 0.0
+nvda_drift_detected 0.0
+nvda_model_retrains_total{outcome="promoted"} 0.0
+nvda_model_retrains_total{outcome="rejected"} 0.0
+nvda_model_retrains_total{outcome="failed"} 0.0
+nvda_prediction_latency_seconds_count 0.0
+nvda_submission_failures_total 0.0
+NAME                         IMAGE                           COMMAND                  SERVICE        CREATED          STATUS                    PORTS
+nvda20i0830-alertmanager-1   prom/alertmanager:v0.27.0       "/bin/sh /etc/alertm…"   alertmanager   14 seconds ago   Up 10 seconds             0.0.0.0:9093->9093/tcp, [::]:9093->9093/tcp
+nvda20i0830-app-1            nvda-20i-0830-app:local         "tini -- python -m n…"   app            11 seconds ago   Up 10 seconds (healthy)   0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+nvda20i0830-grafana-1        grafana/grafana:11.3.1          "/run.sh"                grafana        14 seconds ago   Up 10 seconds             0.0.0.0:3000->3000/tcp, [::]:3000->3000/tcp
+nvda20i0830-mlflow-1         ghcr.io/mlflow/mlflow:v2.19.0   "mlflow server --hos…"   mlflow         14 seconds ago   Up 10 seconds             0.0.0.0:5000->5000/tcp, [::]:5000->5000/tcp
+nvda20i0830-prometheus-1     prom/prometheus:v2.55.1         "/bin/prometheus --c…"   prometheus     14 seconds ago   Up 10 seconds             0.0.0.0:9090->9090/tcp, [::]:9090->9090/tcp

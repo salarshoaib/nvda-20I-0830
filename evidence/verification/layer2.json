@@ -1,0 +1,594 @@
+{
+  "timestamp_utc": "2026-12-05T07:55:11Z",
+  "passed": 28,
+  "failed": 0,
+  "results": [
+    {
+      "check": "app ready",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "app ready after reset+restart",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "WAITING phase, no prediction",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "5 clean events -> 5 accepted predictions",
+      "pass": true,
+      "detail": [
+        "PREDICTED",
+        "PREDICTED",
+        "PREDICTED",
+        "PREDICTED",
+        "PREDICTED"
+      ]
+    },
+    {
+      "check": "repeated polls create no extra decisions",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "null close -> ABSTAINED/INVALID_DATA",
+      "pass": true,
+      "detail": {
+        "event_id": "evt-0006",
+        "status": "ABSTAINED",
+        "probability_up": null,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "INVALID_DATA",
+        "drift_detected": false
+      }
+    },
+    {
+      "check": "negative volume -> INVALID_DATA",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "duplicate date -> INVALID_DATA",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "old bad OHLC row -> still PREDICTED",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "repaired snapshot next event -> PREDICTED",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "validation failures metric > 0",
+      "pass": true,
+      "detail": 5.0
+    },
+    {
+      "check": "503 + 429 retried, accepted",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "submission failure metric counted",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "event mismatch discarded then recovered",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "restart mid-event: exactly one accepted decision",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "drift detected after shift",
+      "pass": true,
+      "detail": {
+        "gauge_or_events": 1.0,
+        "detected_records": "2"
+      }
+    },
+    {
+      "check": "RETRAIN_REQUESTED recorded",
+      "pass": true,
+      "detail": [
+        [
+          "ABSTAIN",
+          "INVALID_DATA"
+        ],
+        [
+          "DRIFT_CHECK",
+          "CLEAR"
+        ],
+        [
+          "DRIFT_CHECK",
+          "DETECTED"
+        ],
+        [
+          "FETCH",
+          "EVENT_MISMATCH_DISCARDED"
+        ],
+        [
+          "FETCH",
+          "OK"
+        ],
+        [
+          "FETCH",
+          "WARMUP"
+        ],
+        [
+          "PREDICT",
+          "OK"
+        ],
+        [
+          "PROMOTE",
+          "SERVING"
+        ],
+        [
+          "QUALITY_CHECK",
+          "FAILED"
+        ],
+        [
+          "QUALITY_CHECK",
+          "PASSED"
+        ],
+        [
+          "REJECT",
+          "INCUMBENT_KEPT"
+        ],
+        [
+          "RETRAIN_REQUESTED",
+          "QUEUED"
+        ],
+        [
+          "SUBMIT",
+          "ACCEPTED"
+        ],
+        [
+          "TRAIN",
+          "STARTED"
+        ],
+        [
+          "TRAIN",
+          "SUCCEEDED"
+        ],
+        [
+          "VALIDATE",
+          "INVALID_ROWS"
+        ],
+        [
+          "VALIDATE",
+          "OK"
+        ]
+      ]
+    },
+    {
+      "check": "retrain attempted (TRAIN STARTED)",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "retrain finished: TRAIN SUCCEEDED + QUALITY_CHECK",
+      "pass": true,
+      "detail": [
+        {
+          "passed": false,
+          "checks": {
+            "beats_incumbent": false,
+            "not_worse_than_baseline": true,
+            "probabilities_valid": true,
+            "non_degenerate": true,
+            "reload_reproduces": true,
+            "hash_computed": true
+          },
+          "candidate_brier": 0.258361571937272,
+          "incumbent_brier": 0.25703348831404654,
+          "baseline_brier": 0.25615740740740733,
+          "holdout_rows": 30,
+          "criteria": {
+            "min_brier_improvement": 0.0005,
+            "max_baseline_excess": 0.005,
+            "min_prob_std": 1e-06
+          }
+        }
+      ]
+    },
+    {
+      "check": "gate decision applied automatically (PROMOTE or REJECT) and metric counted",
+      "pass": true,
+      "detail": {
+        "decision": [
+          [
+            "REJECT",
+            "INCUMBENT_KEPT",
+            {
+              "candidate_sha256": "1b3056021a508279fa934ce7faf3bf01a7c0c0265be22469b1bd729b4f667804",
+              "incumbent_version": "nvda-v1-b8662a6c",
+              "failed_checks": [
+                "beats_incumbent"
+              ]
+            }
+          ]
+        ],
+        "promoted": 0.0,
+        "rejected": 1.0,
+        "failed": 0.0
+      }
+    },
+    {
+      "check": "central evidence delivered incl. DRIFT_CHECK",
+      "pass": true,
+      "detail": {
+        "count": 112,
+        "actions": [
+          "ABSTAIN",
+          "DRIFT_CHECK",
+          "PREDICT",
+          "QUALITY_CHECK",
+          "REJECT",
+          "RETRAIN_REQUESTED",
+          "SUBMIT",
+          "TRAIN",
+          "VALIDATE"
+        ]
+      }
+    },
+    {
+      "check": "prometheus scrapes app",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "latency p95 query returns data",
+      "pass": true,
+      "detail": [
+        {
+          "metric": {},
+          "value": [
+            1796457302.57,
+            "0.09593750000000001"
+          ]
+        }
+      ]
+    },
+    {
+      "check": "/agent/status populated",
+      "pass": true,
+      "detail": {
+        "roll_no": "20I-0830",
+        "last_event_id": "evt-0034",
+        "state": "SUBMITTED",
+        "last_action": "REJECT",
+        "model_version": "nvda-v1-b8662a6c",
+        "drift_detected": true,
+        "last_receipt_id": "c63629d2f6fd43c88d8ae89973680e99"
+      }
+    },
+    {
+      "check": "/prediction/latest is exact envelope",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "FINISHED handled, no crash",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "outbox drained after FINISHED",
+      "pass": true,
+      "detail": 0.0
+    },
+    {
+      "check": "zero missed events (one accepted decision per released event)",
+      "pass": true,
+      "detail": {
+        "events": 34,
+        "predictions": 34
+      }
+    }
+  ],
+  "mock_final_state": {
+    "phase": "FINISHED",
+    "event_id": "evt-0034",
+    "events": 34,
+    "predictions": [
+      {
+        "event_id": "evt-0001",
+        "status": "PREDICTED",
+        "probability_up": 0.552964,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0002",
+        "status": "PREDICTED",
+        "probability_up": 0.57845,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0003",
+        "status": "PREDICTED",
+        "probability_up": 0.588621,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0004",
+        "status": "PREDICTED",
+        "probability_up": 0.560116,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0005",
+        "status": "PREDICTED",
+        "probability_up": 0.571874,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0006",
+        "status": "ABSTAINED",
+        "probability_up": null,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "INVALID_DATA",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0007",
+        "status": "ABSTAINED",
+        "probability_up": null,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "INVALID_DATA",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0008",
+        "status": "ABSTAINED",
+        "probability_up": null,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "INVALID_DATA",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0009",
+        "status": "PREDICTED",
+        "probability_up": 0.565632,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0010",
+        "status": "PREDICTED",
+        "probability_up": 0.579997,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0011",
+        "status": "PREDICTED",
+        "probability_up": 0.577621,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0012",
+        "status": "PREDICTED",
+        "probability_up": 0.612583,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0013",
+        "status": "PREDICTED",
+        "probability_up": 0.581249,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0014",
+        "status": "PREDICTED",
+        "probability_up": 0.592358,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0015",
+        "status": "PREDICTED",
+        "probability_up": 0.604863,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0016",
+        "status": "PREDICTED",
+        "probability_up": 0.616772,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0017",
+        "status": "PREDICTED",
+        "probability_up": 0.605031,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0018",
+        "status": "PREDICTED",
+        "probability_up": 0.59982,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0019",
+        "status": "PREDICTED",
+        "probability_up": 0.605095,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0020",
+        "status": "PREDICTED",
+        "probability_up": 0.614823,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0021",
+        "status": "PREDICTED",
+        "probability_up": 0.584976,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0022",
+        "status": "PREDICTED",
+        "probability_up": 0.597061,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0023",
+        "status": "PREDICTED",
+        "probability_up": 0.624807,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0024",
+        "status": "PREDICTED",
+        "probability_up": 0.588122,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0025",
+        "status": "PREDICTED",
+        "probability_up": 0.605391,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0026",
+        "status": "PREDICTED",
+        "probability_up": 0.574007,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0027",
+        "status": "PREDICTED",
+        "probability_up": 0.582692,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0028",
+        "status": "PREDICTED",
+        "probability_up": 0.58748,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0029",
+        "status": "PREDICTED",
+        "probability_up": 0.611239,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0030",
+        "status": "PREDICTED",
+        "probability_up": 0.602491,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0031",
+        "status": "PREDICTED",
+        "probability_up": 0.585706,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": true
+      },
+      {
+        "event_id": "evt-0032",
+        "status": "PREDICTED",
+        "probability_up": 0.61277,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0033",
+        "status": "PREDICTED",
+        "probability_up": 0.605784,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": false
+      },
+      {
+        "event_id": "evt-0034",
+        "status": "PREDICTED",
+        "probability_up": 0.591266,
+        "model_version": "nvda-v1-b8662a6c",
+        "reason_code": "OK",
+        "drift_detected": true
+      }
+    ],
+    "evidence_count": 113,
+    "evidence_actions": [
+      "ABSTAIN",
+      "DRIFT_CHECK",
+      "FETCH",
+      "PREDICT",
+      "QUALITY_CHECK",
+      "REJECT",
+      "RETRAIN_REQUESTED",
+      "SUBMIT",
+      "TRAIN",
+      "VALIDATE"
+    ]
+  }
+}

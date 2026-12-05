@@ -1,0 +1,127 @@
+{
+  "tracking_uri": "http://localhost:5000",
+  "experiment_ids": [
+    "1"
+  ],
+  "runs": [
+    {
+      "run_id": "fb351befd6234a4d9f384b45309d361d",
+      "run_name": "initial-training",
+      "status": "FINISHED",
+      "start_time": 1796457193697,
+      "params": {
+        "C": "0.01",
+        "kind": "lr",
+        "lambda": "0.25",
+        "train_rows": "1209",
+        "trained_through": "2018-02-07",
+        "data_version": "nvda.csv@7d6111d0d9ec",
+        "data_sha256": "7d6111d0d9ec78b6b310038e1a65dd78ac76769dde5d3c96e46cdef531e17d48"
+      },
+      "metrics": {
+        "insample_brier": 0.2492247421248429,
+        "insample_baseline_brier": 0.25204270523851785,
+        "insample_brier_skill": 0.011180498602441968,
+        "insample_log_loss": 0.6916108516090032,
+        "insample_accuracy": 0.5244003308519437,
+        "insample_balanced_accuracy": 0.49746879047592807,
+        "insample_up_fraction": 0.5417700578990902,
+        "insample_mean_prob": 0.5404545866368496,
+        "insample_prob_std": 0.04157700936606441,
+        "holdout_n": 256.0,
+        "holdout_brier": 0.24985546567421166,
+        "holdout_baseline_brier": 0.25125651041666663,
+        "holdout_brier_skill": 0.0055761529925396625,
+        "holdout_log_loss": 0.6929652094206458,
+        "holdout_accuracy": 0.57421875,
+        "holdout_balanced_accuracy": 0.5163690476190476,
+        "holdout_up_fraction": 0.5625,
+        "holdout_mean_prob": 0.5608620068185592,
+        "holdout_prob_std": 0.03203408816514836
+      },
+      "tags": {
+        "trigger": "initial",
+        "stage": "production",
+        "model_version": "nvda-v1-b8662a6c"
+      },
+      "artifacts": [
+        "candidate-b8662a6c.joblib",
+        "walkforward.json"
+      ]
+    },
+    {
+      "run_id": "fa21b0e3c54c4335903cc0d2bbac38f0",
+      "run_name": "initial-training",
+      "status": "FINISHED",
+      "start_time": 1796457215242,
+      "params": {
+        "C": "0.01",
+        "kind": "lr",
+        "lambda": "0.25",
+        "train_rows": "1209",
+        "trained_through": "2018-02-07",
+        "data_version": "nvda.csv",
+        "data_sha256": "7d6111d0d9ec78b6b310038e1a65dd78ac76769dde5d3c96e46cdef531e17d48"
+      },
+      "metrics": {
+        "insample_brier": 0.2492247421248429,
+        "insample_baseline_brier": 0.25204270523851785,
+        "insample_brier_skill": 0.011180498602441968,
+        "insample_log_loss": 0.6916108516090032,
+        "insample_accuracy": 0.5244003308519437,
+        "insample_balanced_accuracy": 0.49746879047592807,
+        "insample_up_fraction": 0.5417700578990902,
+        "insample_mean_prob": 0.5404545866368496,
+        "insample_prob_std": 0.04157700936606441,
+        "holdout_n": 256.0,
+        "holdout_brier": 0.24985546567421166,
+        "holdout_baseline_brier": 0.25125651041666663,
+        "holdout_brier_skill": 0.0055761529925396625,
+        "holdout_log_loss": 0.6929652094206458,
+        "holdout_accuracy": 0.57421875,
+        "holdout_balanced_accuracy": 0.5163690476190476,
+        "holdout_up_fraction": 0.5625,
+        "holdout_mean_prob": 0.5608620068185592,
+        "holdout_prob_std": 0.03203408816514836
+      },
+      "tags": {
+        "trigger": "initial",
+        "stage": "candidate"
+      },
+      "artifacts": [
+        "candidate-20eb1fa7.joblib",
+        "walkforward.json"
+      ]
+    },
+    {
+      "run_id": "c8e89f30a5a34675a24505b008c3264b",
+      "run_name": "retrain",
+      "status": "FINISHED",
+      "start_time": 1796457298092,
+      "params": {
+        "C": "0.01",
+        "kind": "lr",
+        "lambda": "0.25",
+        "train_rows": "700",
+        "trained_through": "2018-02-07",
+        "holdout_start": "2018-02-08",
+        "data_version": "mock-01:evt-0031"
+      },
+      "metrics": {
+        "candidate_brier": 0.258361571937272,
+        "incumbent_brier": 0.25703348831404654,
+        "baseline_brier": 0.25615740740740733,
+        "holdout_rows": 30.0
+      },
+      "tags": {
+        "trigger": "evt-0031-drift_check-96",
+        "gate_passed": "False",
+        "stage": "rejected",
+        "incumbent": "nvda-v1-b8662a6c"
+      },
+      "artifacts": [
+        "candidate-1b305602.joblib"
+      ]
+    }
+  ]
+}

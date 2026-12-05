@@ -82,3 +82,14 @@ until the freeze, since the replay date is announced later.
   `nvda-20I-0830`, public. Docker Desktop 29.7 (4 CPU, 4 GB). No `make` on Windows and no winget, so `make` runs in
   the container/CI. Dataset matches the expected facts (619,040 rows, 505 tickers, NVDA 1,259 rows, 11 null opens,
   8 null highs/lows, no duplicates).
+- 2026-12-05 (PKT, from commit times): the user narrowed the data to NVDA only ("clean the dataset, we need only
+  nvda"); the pooled multi-ticker idea in my notes was dropped (DECISIONS D0). 11:48 core package; 11:49 DVC
+  data-v1/data-v2 with a committed local remote; 12:01 drift -> retrain -> gate -> promote/reject tests through the
+  agent (the user moved this to top priority); 12:15 compose stack and monitoring; 12:21 docs with measured
+  numbers; 12:28 GitHub Actions e2e workflow, because Docker networking on the laptop was too slow for Layer 2.
+- Debugging: the std-ratio drift statistic false-alarmed 3.5%/day on history, so I switched to a MAD ratio
+  (1.1%/day). A first Layer 2 run failed 4/27 checks because only 15 post-shift bars were released into a 30-bar
+  window; fixed at 12:36. A test threshold (760 rows) was impossible to reach; corrected to 715.
+- 12:50: an adversarial review agent found that the gate needed 20 fresh replay rows (a 10-day replay has ~9),
+  that Retry-After could be undercut, and that `make test` failed inside the image. All three are fixed
+  (DECISIONS D11). Not done: Kubernetes bonus (out of time; compose on one VM is the deployment).

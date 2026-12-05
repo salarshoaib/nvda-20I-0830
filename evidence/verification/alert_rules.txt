@@ -1,0 +1,1 @@
+['NvdaDataQualityFailure', 'NvdaDriftDetected', 'NvdaSubmissionFailures', 'NvdaRetrainRejectedOrFailed', 'NvdaAppDown', 'NvdaAgentStalled', 'NvdaEvidenceBacklog']

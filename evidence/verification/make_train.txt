@@ -1,0 +1,41 @@
+python -m nvda_agent.train_cli
+2026/12/05 07:53:35 WARNING mlflow.utils.git_utils: Failed to import Git (the Git executable is probably not on your PATH), so Git SHA is not available. Error: Failed to initialize: Bad git executable.
+The git executable must be specified in one of the following ways:
+    - be included in your $PATH
+    - be set via $GIT_PYTHON_GIT_EXECUTABLE
+    - explicitly set via git.refresh(<full-path-to-git-executable>)
+
+All git commands will error until this is rectified.
+
+This initial message can be silenced or aggravated in the future by setting the
+$GIT_PYTHON_REFRESH environment variable. Use one of the following values:
+    - quiet|q|silence|s|silent|none|n|0: for no message or exception
+    - warn|w|warning|log|l|1: for a warning message (logging level CRITICAL, displayed by default)
+    - error|e|exception|raise|r|2: for a raised exception
+
+Example:
+    export GIT_PYTHON_REFRESH=quiet
+
+🏃 View run initial-training at: http://mlflow:5000/#/experiments/1/runs/fa21b0e3c54c4335903cc0d2bbac38f0
+🧪 View experiment at: http://mlflow:5000/#/experiments/1
+{
+  "mode": "offline",
+  "candidate_sha256": "20eb1fa7f841df4bafc649f32fc679f04b354c72d70252b757490c1e07d2acc8",
+  "trained_through": "2018-02-07",
+  "train_rows": 1209,
+  "walkforward_holdout": {
+    "n": 256,
+    "brier": 0.24985546567421166,
+    "baseline_brier": 0.25125651041666663,
+    "brier_skill": 0.0055761529925396625,
+    "log_loss": 0.6929652094206458,
+    "accuracy": 0.57421875,
+    "balanced_accuracy": 0.5163690476190476,
+    "up_fraction": 0.5625,
+    "mean_prob": 0.5608620068185592,
+    "prob_std": 0.03203408816514836
+  },
+  "mlflow_run_id": "fa21b0e3c54c4335903cc0d2bbac38f0",
+  "promoted": null,
+  "note": "offline retrain kept as candidate only; serving model changes only through the gate"
+}
