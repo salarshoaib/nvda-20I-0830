@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NVDA direction service · 20I-0830</title>
+<title>NVDA direction service</title>
 <style>
   :root { color-scheme: light dark; --bg: #f6f6f4; --ink: #1b1b1b; --mute: #666; --line: #d8d8d4; --acc: #0b6e4f; }
   @media (prefers-color-scheme: dark) { :root { --bg: #151515; --ink: #ececec; --mute: #a0a0a0; --line: #333; --acc: #5cc7a0; } }
@@ -38,7 +38,7 @@
 </dialog>
 <main>
   <h1>NVDA next-day direction service</h1>
-  <p class="sub">Roll 20I-0830 · host <b id="host-label"></b> · <a href="#" id="change-host">change</a></p>
+  <p class="sub">Roll <b id="roll">…</b> · host <b id="host-label"></b> · <a href="#" id="change-host">change</a></p>
   <section><h2>Live status</h2><div id="status">loading…</div></section>
   <section><h2>Service API (port 8000)</h2><ul id="api"></ul></section>
   <section><h2>Monitoring and tracking</h2><ul id="ops"></ul></section>
@@ -46,7 +46,9 @@
 </main>
 <script>
 (() => {
-  const REPO = "https://github.com/salarshoaib/nvda-20I-0830";
+  // roll number comes from the running service (/health reads ROLL_NO from the environment), never hardcoded
+  let ROLL = "";
+  const repo = () => `https://github.com/salarshoaib/nvda-${ROLL}`;
   const dlg = document.getElementById("host-dialog"), input = document.getElementById("host");
   const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const clean = h => h.trim().replace(/^https?:\/\//, "").replace(/[/:].*$/, "");
@@ -65,12 +67,13 @@
       li(base(9093), "Alertmanager", "port 9093"),
       li(base(5000), "MLflow runs", "port 5000"),
     ].join("");
-    document.getElementById("src").innerHTML = [
+    const REPO = repo();
+    document.getElementById("src").innerHTML = ROLL ? [
       li(REPO, "GitHub repository"), li(REPO + "/releases/tag/final", "Release: final"),
-      li("https://github.com/salarshoaib/nvda-20I-0830/pkgs/container/nvda-20i-0830", "Container image (GHCR)"),
+      li(`${REPO}/pkgs/container/nvda-${ROLL.toLowerCase()}`, "Container image (GHCR)"),
       li(REPO + "/tree/main/evidence", "Evidence folder"), li(REPO + "/blob/main/REQUIREMENTS.md", "Requirements ledger"),
       li(REPO + "/blob/main/DECISIONS.md", "Decisions"), li(REPO + "/actions", "CI runs"),
-    ].join("");
+    ].join("") : "<li>roll number unavailable (service not reachable)</li>";
   }
   async function status() {
     const out = document.getElementById("status");
@@ -86,6 +89,9 @@
   document.getElementById("change-host").addEventListener("click", e => { e.preventDefault(); dlg.showModal(); });
   input.value = sessionStorage.getItem("nvda-host") || location.hostname;
   render(input.value);
+  fetch("/health").then(r => r.json()).then(h => {
+    ROLL = h.roll_no || ""; document.getElementById("roll").textContent = ROLL || "unknown"; render(input.value);
+  }).catch(() => { document.getElementById("roll").textContent = "unknown"; });
   status(); setInterval(status, 15000);
   if (!sessionStorage.getItem("nvda-host")) dlg.showModal();
 })();

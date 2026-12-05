@@ -210,6 +210,7 @@ def test_api_endpoints_and_metric_names(env, mock):
     home = c.get("/")
     assert home.status_code == 200 and home.headers["content-type"].startswith("text/html")
     assert "/prediction/latest" in home.text and "token" not in home.text.lower()
+    assert "20I-0830" not in home.text                     # roll number comes from /health at runtime
     assert c.get("/prediction/latest").status_code == 404
     r = c.get("/ready")
     assert r.status_code == 200 and r.json()["model_version"].startswith("nvda-v1-")
