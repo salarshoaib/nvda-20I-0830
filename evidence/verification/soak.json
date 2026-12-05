@@ -1,0 +1,43 @@
+{
+  "events_released": 200,
+  "accepted_predictions": 200,
+  "missed_events": 0,
+  "duplicate_event_ids": 0,
+  "statuses": {
+    "PREDICTED": 197,
+    "ABSTAINED": 3
+  },
+  "local_decision_status_counts": {
+    "ACCEPTED": 200
+  },
+  "restarts": 18,
+  "idle_polls": 726,
+  "fault_injections": 61,
+  "final_state": "FINISHED",
+  "outbox_pending_after_finish": 0,
+  "outbox_counts": {
+    "SENT": 645
+  },
+  "central_evidence_records": 645,
+  "evidence_actions": [
+    "ABSTAIN",
+    "DRIFT_CHECK",
+    "FETCH",
+    "PREDICT",
+    "QUALITY_CHECK",
+    "REJECT",
+    "RETRAIN_REQUESTED",
+    "SUBMIT",
+    "TRAIN",
+    "VALIDATE"
+  ],
+  "model_versions_seen": [
+    "nvda-v1-99a5f36e"
+  ],
+  "state_bytes": 5224760,
+  "evidence_bytes": 15938394,
+  "agent_event_lines": 1041,
+  "wall_seconds": 178.5,
+  "note": "compressed time: each release is one trading day; idle gaps simulate hours/days of quiet polling",
+  "pass": true
+}

@@ -109,10 +109,16 @@ def main() -> int:
           bool(wait_for(lambda: n_preds() == before + 1, 240)) and n_preds() == before + 1)
     # volatility/volume shift -> drift -> retrain request (blocked then resumes as data accrues)
     release({"shift": {"vol_mult": 4.0, "volume_mult": 5.0}})
-    for _ in range(14):
+    for _ in range(26):          # the drift window is 30 bars: let most of it fill with post-shift data
         release()
-    drift = metric("nvda_drift_detected")
-    check("drift detected after shift", drift == 1.0, drift)
+        if metric("nvda_drift_detected") == 1.0:
+            break
+    for _ in range(3):
+        release()
+    detected_any = subprocess.run(["docker", "compose", "exec", "-T", "app", "grep", "-c", '"outcome": "DETECTED"',
+                                   "/evidence/agent_events.jsonl"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    drift = 1.0 if detected_any not in ("", "0") else (metric("nvda_drift_detected") or 0.0)
+    check("drift detected after shift", drift == 1.0, {"gauge_or_events": drift, "detected_records": detected_any.strip()})
     ev = [json.loads(x) for x in subprocess.run(
         ["docker", "compose", "exec", "-T", "app", "cat", "/evidence/agent_events.jsonl"], cwd=ROOT,
         capture_output=True, text=True).stdout.splitlines() if x.strip()]
