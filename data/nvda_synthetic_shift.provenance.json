@@ -1,0 +1,16 @@
+{
+  "file": "nvda_synthetic_shift.csv",
+  "sha256": "d9c524652dc7ba2a52941d641ad55ec83e73a06ed71d112fd75496f23ba5b38f",
+  "rows": 1379,
+  "real_rows": 1259,
+  "synthetic_rows": 120,
+  "synthetic_from": "2018-02-08",
+  "synthetic_to": "2018-07-25",
+  "generator": "scripts/make_shift_snapshot.py",
+  "seed": 830,
+  "shift": {
+    "volatility_mult": 2.5,
+    "volume_mult": 3
+  },
+  "warning": "rows after 2018-02-07 are SYNTHETIC, not real NVDA prices"
+}
